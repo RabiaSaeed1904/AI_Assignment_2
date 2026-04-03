@@ -1,0 +1,464 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{parskip}
+\usepackage{hyperref}
+\usepackage{array}
+
+% ── Code listing styles ──────────────────────────────────────────
+\lstdefinestyle{pycode}{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{orange},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    stepnumber=1,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!8},
+    tabsize=4,
+    showstringspaces=false,
+    captionpos=b
+}
+
+\lstdefinestyle{output}{
+    basicstyle=\ttfamily\scriptsize,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{black!5},
+    captionpos=b,
+    numbers=none
+}
+
+\title{\textbf{Section A --- Local Search Algorithms}\\[0.4em]
+       \large Question 3: Diagnosing \& Fixing Hill Climbing Failures}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (a) --- Diagnosing HC Failure Modes}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Failure Mode Definitions}
+
+Hill Climbing can fail in three distinct ways:
+
+\begin{itemize}
+  \item \textbf{Local Maximum:} No neighbour has a value greater than
+        or equal to the current state. HC has no valid move and
+        terminates, even though the global maximum may be elsewhere.
+  \item \textbf{Plateau:} No neighbour is strictly better, but at
+        least one neighbour has an equal value. HC using strict
+        inequality stops here, unable to move sideways.
+  \item \textbf{Ridge:} When sideways moves are allowed, HC revisits
+        a state it has already seen, creating an oscillation loop.
+        The same state appears twice in the path.
+\end{itemize}
+
+\subsection{Implementation}
+
+Two diagnostic functions are implemented:
+
+\begin{itemize}
+  \item \texttt{diagnose\_hc}: standard HC with strict uphill moves.
+        At the stuck point, checks neighbours to label the failure.
+  \item \texttt{diagnose\_hc\_ridge}: extends HC with sideways moves
+        (equal-valued neighbours), runs until a state is revisited
+        (ridge) or no move is possible (local maximum).
+\end{itemize}
+
+\begin{lstlisting}[style=pycode, caption={diagnose\_hc: detects local maximum and plateau}]
+def diagnose_hc(landscape, start):
+    n       = len(landscape)
+    current = start
+    visited = {current}
+    path    = [current + 1]
+
+    while True:
+        left_better  = current > 0   and landscape[current-1] > landscape[current]
+        right_better = current < n-1 and landscape[current+1] > landscape[current]
+        left_equal   = current > 0   and landscape[current-1] == landscape[current]
+        right_equal  = current < n-1 and landscape[current+1] == landscape[current]
+
+        if left_better:
+            current -= 1
+            path.append(current + 1)
+        elif right_better:
+            current += 1
+            path.append(current + 1)
+        else:
+            # HC cannot move strictly uphill -- determine failure mode
+            if not left_equal and not right_equal:
+                mode = 'local maximum'
+            else:
+                # attempt one sideways move to distinguish plateau from ridge
+                next_idx = (current - 1) if left_equal else (current + 1)
+                path.append(next_idx + 1)
+                mode    = 'ridge' if next_idx in visited else 'plateau'
+                current = next_idx
+
+            print(f"Terminated at state {current+1} with f={landscape[current]}. "
+                  f"Failure mode: {mode}")
+            print(f"  Path taken: {' -> '.join(str(s) for s in path)}")
+            return current + 1, landscape[current], mode, path
+
+        if current in visited:
+            mode = 'ridge'
+            print(f"Terminated at state {current+1} with f={landscape[current]}. "
+                  f"Failure mode: {mode}")
+            print(f"  Path taken: {' -> '.join(str(s) for s in path)}")
+            return current + 1, landscape[current], mode, path
+        visited.add(current)
+\end{lstlisting}
+
+\begin{lstlisting}[style=pycode, caption={diagnose\_hc\_ridge: detects ridge via sideways moves}]
+def diagnose_hc_ridge(landscape, start):
+    n       = len(landscape)
+    current = start
+    visited = {current}
+    path    = [current + 1]
+
+    while True:
+        lb = current > 0   and landscape[current-1] > landscape[current]
+        rb = current < n-1 and landscape[current+1] > landscape[current]
+        le = current > 0   and landscape[current-1] == landscape[current]
+        re = current < n-1 and landscape[current+1] == landscape[current]
+
+        if lb:   current -= 1   # uphill left
+        elif rb: current += 1   # uphill right
+        elif le: current -= 1   # sideways left
+        elif re: current += 1   # sideways right
+        else:
+            mode = 'local maximum'
+            print(f"Terminated at state {current+1} with f={landscape[current]}. "
+                  f"Failure mode: {mode}")
+            print(f"  Path taken: {' -> '.join(str(s) for s in path)}")
+            return current + 1, landscape[current], mode, path
+
+        path.append(current + 1)
+
+        if current in visited:
+            mode = 'ridge'
+            print(f"Terminated at state {current+1} with f={landscape[current]}. "
+                  f"Failure mode: {mode}")
+            print(f"  Path taken: {' -> '.join(str(s) for s in path)}")
+            return current + 1, landscape[current], mode, path
+
+        visited.add(current)
+\end{lstlisting}
+
+\subsection{Three Custom Landscapes}
+
+Three landscapes of 5 states each are designed so that each triggers
+exactly one failure mode. None reuse the Q1/Q2 landscape values.
+
+\begin{table}[H]
+\centering
+\caption{Landscape 1 --- Local Maximum: $f = [2, 5, 9, 6, 3]$}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4 & 5 \\
+\midrule
+$f(s)$ & 2 & 5 & \textbf{9} & 6 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Landscape 2 --- Plateau: $f = [3, 6, 8, 8, 5]$}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4 & 5 \\
+\midrule
+$f(s)$ & 3 & 6 & \textbf{8} & \textbf{8} & 5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Landscape 3 --- Ridge: $f = [4, 7, 7, 7, 4]$}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4 & 5 \\
+\midrule
+$f(s)$ & 4 & \textbf{7} & \textbf{7} & \textbf{7} & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Output}
+
+\begin{lstlisting}[style=output, caption={Part (a) diagnostic output}]
+------------------------------------------------------------
+Landscape 1 -- expected failure: local maximum
+------------------------------------------------------------
+Terminated at state 3 with f=9. Failure mode: local maximum
+  Path taken: 1 -> 2 -> 3
+
+------------------------------------------------------------
+Landscape 2 -- expected failure: plateau
+------------------------------------------------------------
+Terminated at state 4 with f=8. Failure mode: plateau
+  Path taken: 1 -> 2 -> 3 -> 4
+
+------------------------------------------------------------
+Landscape 3 -- expected failure: ridge
+  (sideways-move HC used to expose oscillation)
+------------------------------------------------------------
+Terminated at state 2 with f=7. Failure mode: ridge
+  Path taken: 1 -> 2 -> 3 -> 2
+\end{lstlisting}
+
+\subsection{Analysis of Each Failure Mode}
+
+\textbf{Local Maximum (Landscape 1):}
+HC climbs from state~1 to state~3 ($f=9$) and stops because both
+neighbours have strictly lower values ($f(2)=5$ and $f(4)=6$). HC
+cannot recover without external modification because its move
+condition requires a strictly better neighbour, and no such neighbour
+exists; the algorithm has no mechanism to jump over the surrounding
+valley to discover higher peaks elsewhere in the landscape.
+
+\textbf{Plateau (Landscape 2):}
+HC reaches state~3 ($f=8$) where the right neighbour state~4 has an
+equal value. Standard HC using strict inequality ($>$) cannot treat
+equal as an improvement, so it terminates despite a reachable adjacent
+state. Without a sideways-move extension, HC is blind to the flat
+region and treats it identically to a wall, leaving potentially
+accessible higher ground beyond the plateau permanently unreachable.
+
+\textbf{Ridge (Landscape 3):}
+When sideways moves are permitted, HC moves from state~2 to state~3
+(both $f=7$) and then back to state~2, revisiting it. This oscillation
+arises because the flat plateau has no exit that is strictly uphill,
+so HC bounces indefinitely between equal-valued states. Without a
+cycle-detection mechanism or a policy that forbids revisiting states,
+the algorithm loops forever and never terminates at a useful answer.
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (b) --- N-Queens: Stochastic HC with Random Restarts}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Problem Representation}
+
+The 8-Queens problem is represented as a list \texttt{board} of 8
+integers where \texttt{board[i]} is the row of the queen in column
+$i$ (0-indexed). This guarantees exactly one queen per column by
+construction. The fitness function counts attacking pairs:
+
+\[
+  \texttt{count\_conflicts}(\text{board})
+  = \sum_{i < j} \bigl[
+      b_i = b_j \;\lor\; |b_i - b_j| = |i - j|
+    \bigr]
+\]
+
+where $b_i = \texttt{board}[i]$. A value of 0 means no queens attack
+each other --- a valid solution.
+
+\subsection{Implementation}
+
+\begin{lstlisting}[style=pycode, caption={count\_conflicts: fitness function for N-Queens}]
+def count_conflicts(board):
+    conflicts = 0
+    n = len(board)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if board[i] == board[j]:                     # same row
+                conflicts += 1
+            if abs(board[i] - board[j]) == abs(i - j):  # same diagonal
+                conflicts += 1
+    return conflicts
+\end{lstlisting}
+
+\begin{lstlisting}[style=pycode, caption={stochastic\_hc\_nqueens: stochastic HC by random swap}]
+def stochastic_hc_nqueens(board):
+    current      = board[:]
+    current_conf = count_conflicts(current)
+
+    while True:
+        better_swaps = []
+        n = len(current)
+        for i in range(n):
+            for j in range(i + 1, n):
+                neighbour = current[:]
+                neighbour[i], neighbour[j] = neighbour[j], neighbour[i]
+                nc = count_conflicts(neighbour)
+                if nc < current_conf:
+                    better_swaps.append((nc, neighbour))
+
+        if not better_swaps:
+            break  # no improving swap -- local optimum
+
+        # stochastic: pick one improving swap uniformly at random
+        _, current = random.choice(better_swaps)
+        current_conf = count_conflicts(current)
+
+        if current_conf == 0:
+            break  # solution found
+
+    return current, current_conf
+\end{lstlisting}
+
+\begin{lstlisting}[style=pycode, caption={solve\_nqueens\_rrhc: random restart wrapper}]
+def solve_nqueens_rrhc(num_restarts):
+    n = N
+    for restart in range(1, num_restarts + 1):
+        board = list(range(n))
+        random.shuffle(board)          # random start: one queen per column
+        result, conflicts = stochastic_hc_nqueens(board)
+        if conflicts == 0:
+            return result, restart
+    return None, num_restarts
+\end{lstlisting}
+
+\subsection{Output}
+
+\begin{lstlisting}[style=output, caption={Part (b) output: solution found in 1 restart}]
+  Solution found!
+  Restarts needed : 1
+  Board state     : [3, 1, 4, 7, 5, 0, 2, 6]
+  Conflicts       : 0
+
+  Board visualisation (row 0 = top):
+  . . . . . Q . .
+  . Q . . . . . .
+  . . . . . . Q .
+  Q . . . . . . .
+  . . Q . . . . .
+  . . . . Q . . .
+  . . . . . . . Q
+  . . . Q . . . .
+\end{lstlisting}
+
+The board \texttt{[3, 1, 4, 7, 5, 0, 2, 6]} places queens at
+rows 3, 1, 4, 7, 5, 0, 2, 6 in columns 0--7 respectively.
+No two queens share a row, column, or diagonal, confirmed by
+\texttt{count\_conflicts} returning 0.
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (c) --- Benchmark Analysis}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Benchmark Code}
+
+\begin{lstlisting}[style=pycode, caption={run\_part\_c: benchmark over 30 trials per k}]
+def run_part_c(k_values, num_trials):
+    print(f"{'k':<6}  {'Success Rate':>14}  {'Avg Restarts to Solution':>26}")
+    print("-" * 52)
+
+    for k in k_values:
+        successes      = 0
+        total_restarts = 0
+
+        for _ in range(num_trials):
+            sol, r = solve_nqueens_rrhc(k)
+            if sol is not None:
+                successes      += 1
+                total_restarts += r
+
+        success_rate = successes / num_trials
+        avg_restarts = (total_restarts / successes) if successes > 0 else None
+        avg_str      = f"{avg_restarts:.2f}" if avg_restarts is not None else "N/A"
+
+        print(f"  {k:<6}  {success_rate:>14.2f}  {avg_str:>26}")
+
+    print("-" * 52)
+    print("Success Rate = fraction of trials that found a solution")
+    print("Avg Restarts = average over successful trials only")
+\end{lstlisting}
+
+\subsection{Results}
+
+\begin{lstlisting}[style=output, caption={Part (c) benchmark output}]
+  k         Success Rate    Avg Restarts to Solution
+  ----------------------------------------------------
+  5                 0.90                        1.89
+  10                1.00                        2.73
+  25                1.00                        2.67
+  50                1.00                        1.80
+  100               1.00                        3.33
+  ----------------------------------------------------
+  Success Rate = fraction of trials that found a solution
+  Avg Restarts = average over successful trials only
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Benchmark results: 30 trials per $k$, N=8}
+\begin{tabular}{ccc}
+\toprule
+$k$ & \textbf{Success Rate} & \textbf{Avg.\ Restarts to Solution} \\
+\midrule
+  5  & 0.90 & 1.89 \\
+ 10  & 1.00 & 2.73 \\
+ 25  & 1.00 & 2.67 \\
+ 50  & 1.00 & 1.80 \\
+100  & 1.00 & 3.33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Analysis}
+
+The results show that even $k=10$ restarts achieves a 100\% success
+rate across 30 trials, and the average number of restarts needed is
+consistently low (under 4). This reflects two structural properties
+of the 8-Queens conflict landscape that make Stochastic HC effective
+here.
+
+First, the 8-Queens conflict landscape has a high density of
+solution basins: out of all possible permutation boards, solutions
+are reachable from a large fraction of random starts within very few
+improving swaps. This means each individual HC run has a reasonable
+probability of reaching a zero-conflict state before getting stuck,
+keeping the average restarts low even at $k=5$.
+
+Second, Stochastic HC's randomised swap selection avoids the
+deterministic bias of First-Choice HC. Because it samples uniformly
+from \emph{all} improving swaps rather than always taking the first
+one found, it explores different descent paths on each restart even
+from similar starting boards, reducing the chance of repeatedly
+landing in the same local optimum.
+
+However, two specific reasons explain why Stochastic HC \emph{can}
+still struggle with N-Queens beyond these favourable properties.
+First, the conflict landscape has many \emph{shallow local optima}:
+boards where one or two pairs of queens attack each other but no
+single swap resolves the conflict without first worsening it --- the
+solver gets stuck at conflict counts of 1 or 2 with no improving
+move available. Second, the swap neighbourhood is \emph{symmetric
+and flat near solutions}: as conflict count decreases, the number of
+improving swaps drops sharply, and the algorithm is forced to
+navigate a narrow ridge of near-solutions where a wrong swap sends
+it backwards. These two effects are confirmed by the $k=5$ failure
+rate of 10\%: some restarts terminate at local optima that require
+more than 5 restart attempts to escape by chance.
+
+One remaining limitation that even Random Restart HC cannot overcome
+for $N=1000$ is \emph{computational cost}: the conflict landscape has
+$1000!$ possible states, the swap neighbourhood has
+$\binom{1000}{2} = 499{,}500$ candidate moves evaluated per step,
+and the probability that a random start falls within the basin of a
+solution becomes vanishingly small. The number of restarts needed
+grows super-polynomially, making RRHC infeasible. A more powerful
+algorithm such as \textbf{Simulated Annealing} or a
+\textbf{Genetic Algorithm} would be required, as both can escape
+local optima systematically and scale to large $N$ without relying
+on the lucky restart mechanism.
+
+\end{document}

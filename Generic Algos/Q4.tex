@@ -1,0 +1,791 @@
+\documentclass[12pt,a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[a4paper, margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+% ── Listing style (Python code) ───────────────────────────────────────────────
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codeframe}{RGB}{200,200,200}
+\definecolor{kwcolor}{RGB}{0,0,180}
+\definecolor{strcolor}{RGB}{163,21,21}
+\definecolor{commentcolor}{RGB}{0,128,0}
+\definecolor{outputbg}{RGB}{250,250,240}
+
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{kwcolor}\bfseries,
+    stringstyle=\color{strcolor},
+    commentstyle=\color{commentcolor}\itshape,
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=8pt,
+    stepnumber=1,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    showstringspaces=false,
+    language=Python,
+    captionpos=b,
+    xleftmargin=15pt,
+}
+
+\lstdefinestyle{outputstyle}{
+    backgroundcolor=\color{outputbg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    breakatwhitespace=false,
+    numbers=none,
+    captionpos=b,
+    xleftmargin=5pt,
+}
+
+% ── Section formatting ────────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries}{}{0em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries}{}{0em}{}
+
+% ── Header / Footer ───────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{Genetic Algorithms --- Q4}
+\lhead{Section B}
+\rfoot{Page \thepage}
+
+% ── Hyperref setup ────────────────────────────────────────────────────────────
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ── Title ─────────────────────────────────────────────────────────────────────
+\begin{center}
+    {\LARGE \textbf{Section B: Genetic Algorithms}}\\[0.4em]
+    {\large \textbf{Q4 --- Implementing a Full Genetic Algorithm from Scratch}}\\[0.2em]
+    {\normalsize \textit{Maximise } $f(x) = -x^2 + 14x + 5,\quad x \in \{0,1,\ldots,15\}$}\\[0.2em]
+    {\normalsize True maximum at $x = 7$, $f(7) = 54$}
+\end{center}
+
+\vspace{1em}
+\hrule
+\vspace{1.5em}
+
+% =============================================================================
+\section*{Part (a) --- Core GA Component Functions \hfill \normalfont[5 Marks]}
+% =============================================================================
+
+\subsection*{Implementation}
+
+Five core functions were implemented as individual Python functions.
+Each is described below, followed by the complete code listing and isolated test output.
+
+\begin{itemize}[leftmargin=*]
+    \item \texttt{decode(chromosome)} --- converts a 4-bit binary list to integer $x$ by
+          reading bits from most-significant to least-significant:
+          $x = b_3 \cdot 8 + b_2 \cdot 4 + b_1 \cdot 2 + b_0 \cdot 1$.
+
+    \item \texttt{fitness(chromosome)} --- calls \texttt{decode} to get $x$, then returns
+          $f(x) = -x^2 + 14x + 5$.
+
+    \item \texttt{roulette\_select(population)} --- computes each individual's selection
+          probability as $p_i = f_i / \sum f_j$, generates a uniform spin via
+          \texttt{random.random()}, and walks the cumulative sum to return the selected
+          individual.
+
+    \item \texttt{single\_point\_crossover(parent1, parent2, point)} --- splits both parents
+          at \texttt{point} and swaps the tails, producing two offspring.
+
+    \item \texttt{mutate(chromosome, p\_m)} --- iterates over each bit; each bit is
+          independently flipped with probability $p_m$ using \texttt{random.random()}.
+\end{itemize}
+
+\subsection*{Complete Code Listing}
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (a) --- Core GA component functions}]
+import random
+
+# ─────────────────────────────────────────────
+# Q4(a) Core GA Component Functions
+# ─────────────────────────────────────────────
+
+def decode(chromosome):
+    """Converts a 4-bit binary list to an integer x."""
+    x = 0
+    for bit in chromosome:
+        x = x * 2 + bit
+    return x
+
+
+def fitness(chromosome):
+    """Returns f(x) = -x^2 + 14x + 5 for the given chromosome."""
+    x = decode(chromosome)
+    return -x**2 + 14*x + 5
+
+
+def roulette_select(population):
+    """
+    Selects one individual using fitness-proportionate (roulette wheel) selection.
+    Uses random.random() for the spin.
+    """
+    fitnesses = [fitness(ind) for ind in population]
+    total = sum(fitnesses)
+    spin = random.random() * total
+    cumulative = 0
+    for ind, f in zip(population, fitnesses):
+        cumulative += f
+        if spin <= cumulative:
+            return ind
+    return population[-1]  # fallback
+
+
+def single_point_crossover(parent1, parent2, point):
+    """
+    Returns two offspring chromosomes after crossover at the given bit position.
+    'point' is the index after which the split occurs (1-indexed cut position).
+    """
+    offspring1 = parent1[:point] + parent2[point:]
+    offspring2 = parent2[:point] + parent1[point:]
+    return offspring1, offspring2
+
+
+def mutate(chromosome, p_m):
+    """
+    Applies bit-flip mutation to each bit independently with probability p_m.
+    """
+    mutated = []
+    for bit in chromosome:
+        if random.random() < p_m:
+            mutated.append(1 - bit)  # flip the bit
+        else:
+            mutated.append(bit)
+    return mutated
+\end{lstlisting}
+
+\subsection*{Isolated Function Tests and Output}
+
+Each function was tested independently using the four chromosomes
+\texttt{[0,1,1,0]}, \texttt{[1,0,0,1]}, \texttt{[1,1,0,0]}, \texttt{[0,0,1,1]}.
+
+\begin{lstlisting}[style=outputstyle, caption={Part (a) --- Full printed output}]
+=======================================================
+  Testing decode() and fitness()
+=======================================================
+Chromosome            x (decoded)     f(x)
+-------------------------------------------------------
+[0, 1, 1, 0]                    6       53
+[1, 0, 0, 1]                    9       50
+[1, 1, 0, 0]                   12       29
+[0, 0, 1, 1]                    3       38
+
+=======================================================
+  Testing single_point_crossover()
+=======================================================
+  Parents : [0, 1, 1, 0]  x  [1, 0, 0, 1]   |  cut after bit 1
+  Offspring1: [0, 0, 0, 1]   Offspring2: [1, 1, 1, 0]
+
+  Parents : [0, 1, 1, 0]  x  [1, 0, 0, 1]   |  cut after bit 2
+  Offspring1: [0, 1, 0, 1]   Offspring2: [1, 0, 1, 0]
+
+  Parents : [0, 1, 1, 0]  x  [1, 0, 0, 1]   |  cut after bit 3
+  Offspring1: [0, 1, 1, 1]   Offspring2: [1, 0, 0, 0]
+
+=======================================================
+  Testing mutate()  (p_m = 0.0 and p_m = 1.0)
+=======================================================
+  Original chromosome : [0, 1, 1, 0]
+  p_m=0.0 (no mutation): [0, 1, 1, 0]
+  p_m=1.0 (all flipped): [1, 0, 0, 1]
+
+=======================================================
+  Testing roulette_select()  (seed=0, 10 draws)
+=======================================================
+  Population fitness values:
+    [0, 1, 1, 0]  ->  x=6,  f(x)=53
+    [1, 0, 0, 1]  ->  x=9,  f(x)=50
+    [1, 1, 0, 0]  ->  x=12,  f(x)=29
+    [0, 0, 1, 1]  ->  x=3,  f(x)=38
+
+  Selection counts over 10 draws:
+    [0, 0, 1, 1] selected 2 time(s)
+    [1, 1, 0, 0] selected 1 time(s)
+    [1, 0, 0, 1] selected 5 time(s)
+    [0, 1, 1, 0] selected 2 time(s)
+
+  (Higher-fitness individuals are selected more often.)
+=======================================================
+\end{lstlisting}
+
+\subsection*{Analysis of Part (a) Output}
+
+The \texttt{decode} and \texttt{fitness} functions produce correct results.
+For example, \texttt{[0,1,1,0]} decodes as $0{\cdot}8 + 1{\cdot}4 + 1{\cdot}2 + 0{\cdot}1 = 6$,
+and $f(6) = -36 + 84 + 5 = 53$, which matches the output.
+
+The crossover test confirms that splitting at positions 1, 2, and 3 correctly
+swaps only the tail portion of each parent, producing valid 4-bit offspring.
+
+The mutation test with $p_m = 0.0$ leaves the chromosome unchanged, while
+$p_m = 1.0$ flips every bit, both as expected.
+
+The roulette selection test (10 draws, seed=0) shows that \texttt{[1,0,0,1]}
+($f=50$) was selected 5 times and \texttt{[1,1,0,0]} ($f=29$, the lowest)
+only once, confirming that higher-fitness individuals are selected more frequently,
+as the fitness-proportionate selection mechanism requires.
+
+% =============================================================================
+\section*{Part (b) --- Complete \texttt{run\_ga()} Function \hfill \normalfont[5 Marks]}
+% =============================================================================
+
+\subsection*{Implementation}
+
+The \texttt{run\_ga} function implements a full generational GA loop.
+It initialises a random population, evaluates fitness each generation,
+selects parents via roulette wheel, applies single-point crossover at a
+random cut point (1--3), and applies bit-flip mutation. When \texttt{elitism=True},
+the best individual is copied directly into the next generation unchanged.
+A \texttt{verbose} flag controls whether the generation table is printed,
+allowing silent use in the 30-trial experiments of Part~(c).
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (b) --- \texttt{run\_ga()} function}]
+def run_ga(pop_size, num_generations, p_m, elitism, verbose=False):
+    """
+    Runs a complete Genetic Algorithm.
+
+    Parameters:
+        pop_size        : number of chromosomes in the population
+        num_generations : how many generations to evolve
+        p_m             : per-bit mutation probability
+        elitism         : if True, the best individual survives unchanged
+        verbose         : if True, prints generation-by-generation table
+
+    Returns:
+        A list of (generation, best_fitness, best_x) tuples, one per generation.
+    """
+
+    # Initialise random population
+    population = []
+    for _ in range(pop_size):
+        chromosome = [random.randint(0, 1) for _ in range(4)]
+        population.append(chromosome)
+
+    history = []  # stores (generation, best_fitness, best_x)
+
+    for gen in range(1, num_generations + 1):
+
+        # Evaluate current population
+        fitnesses = [fitness(ind) for ind in population]
+        best_idx  = fitnesses.index(max(fitnesses))
+        best_ind  = population[best_idx]
+        best_fit  = fitnesses[best_idx]
+        best_x    = decode(best_ind)
+
+        # Print generation table (only when verbose=True)
+        if verbose:
+            print(f"\n{'─'*68}")
+            print(f"  Generation {gen}")
+            print(f"{'─'*68}")
+            print(f"  {'#':<4} {'Chromosome':<20} {'x':>4} {'f(x)':>6}  {'Note'}")
+            print(f"  {'─'*60}")
+            for i, (ind, fit) in enumerate(zip(population, fitnesses)):
+                note = "<-- best" if i == best_idx else ""
+                print(f"  {i+1:<4} {str(ind):<20} {decode(ind):>4} {fit:>6}  {note}")
+            print(f"\n  >> Best this generation:  chromosome={best_ind},"
+                  f"  x={best_x},  f(x)={best_fit}")
+
+        history.append((gen, best_fit, best_x))
+
+        # Build next generation
+        new_population = []
+
+        # Elitism: carry best individual forward unchanged
+        if elitism:
+            new_population.append(best_ind[:])  # deep copy
+
+        # Fill the rest of the new population
+        while len(new_population) < pop_size:
+            parent1 = roulette_select(population)
+            parent2 = roulette_select(population)
+            point = random.randint(1, 3)
+            offspring1, offspring2 = single_point_crossover(parent1, parent2, point)
+            offspring1 = mutate(offspring1, p_m)
+            offspring2 = mutate(offspring2, p_m)
+            new_population.append(offspring1)
+            if len(new_population) < pop_size:
+                new_population.append(offspring2)
+
+        population = new_population
+
+    return history
+\end{lstlisting}
+
+\subsection*{GA Run Output}
+
+Run with \texttt{pop\_size=4}, \texttt{num\_generations=10}, \texttt{p\_m=0.1},
+\texttt{elitism=False}, \texttt{random.seed(7)}.
+
+\begin{lstlisting}[style=outputstyle, caption={Part (b) --- Generation-by-generation table and summary}]
+====================================================================
+  Q4(b)  GA Run:  pop_size=4 | generations=10 | p_m=0.1 | elitism=False
+====================================================================
+
+────────────────────────────────────────────────────────────────────
+  Generation 1
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 1, 0]           10     45
+  2    [0, 0, 1, 0]            2     29
+  3    [0, 0, 0, 1]            1     18
+  4    [1, 0, 0, 0]            8     53  <-- best
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 2
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [0, 0, 0, 0]            0      5
+  2    [1, 0, 1, 0]           10     45
+  3    [1, 0, 1, 0]           10     45
+  4    [1, 0, 0, 1]            9     50  <-- best
+
+  >> Best this generation:  chromosome=[1, 0, 0, 1],  x=9,  f(x)=50
+
+────────────────────────────────────────────────────────────────────
+  Generation 3
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 0]            8     53  <-- best
+  2    [1, 0, 1, 1]           11     38
+  3    [1, 0, 0, 0]            8     53
+  4    [1, 1, 1, 1]           15    -10
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 4
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [0, 0, 0, 0]            0      5
+  2    [1, 0, 0, 0]            8     53  <-- best
+  3    [1, 0, 1, 0]           10     45
+  4    [1, 0, 1, 1]           11     38
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 5
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 0]            8     53  <-- best
+  2    [1, 0, 0, 0]            8     53
+  3    [0, 0, 1, 1]            3     38
+  4    [1, 0, 0, 0]            8     53
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 6
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 0]            8     53  <-- best
+  2    [1, 0, 0, 1]            9     50
+  3    [1, 0, 0, 0]            8     53
+  4    [1, 0, 0, 0]            8     53
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 7
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 0]            8     53  <-- best
+  2    [0, 1, 0, 0]            4     45
+  3    [1, 0, 0, 0]            8     53
+  4    [0, 0, 0, 1]            1     18
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 8
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [0, 0, 0, 0]            0      5
+  2    [1, 1, 0, 1]           13     18
+  3    [1, 0, 0, 0]            8     53  <-- best
+  4    [1, 0, 0, 0]            8     53
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 9
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 1]            9     50
+  2    [1, 1, 0, 0]           12     29
+  3    [1, 0, 0, 0]            8     53  <-- best
+  4    [1, 0, 1, 1]           11     38
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+────────────────────────────────────────────────────────────────────
+  Generation 10
+────────────────────────────────────────────────────────────────────
+  #    Chromosome              x   f(x)  Note
+  ────────────────────────────────────────────────────────────
+  1    [1, 0, 0, 1]            9     50
+  2    [1, 0, 1, 1]           11     38
+  3    [1, 0, 0, 0]            8     53  <-- best
+  4    [1, 1, 1, 0]           14      5
+
+  >> Best this generation:  chromosome=[1, 0, 0, 0],  x=8,  f(x)=53
+
+
+====================================================================
+  Summary Table  ---  Best Individual Per Generation
+====================================================================
+   Gen   Best Fitness   Best x
+  ------------------------------------
+     1             53        8
+     2             50        9
+     3             53        8
+     4             53        8
+     5             53        8
+     6             53        8
+     7             53        8
+     8             53        8
+     9             53        8
+    10             53        8
+====================================================================
+\end{lstlisting}
+
+\subsection*{Analysis of Part (b) Output}
+
+The GA ran for 10 generations with a population of 4. The best individual
+found across this run was $x = 8$ with $f(8) = 53$, one unit below the true
+maximum $f(7) = 54$. The GA found $x = 9$ ($f = 50$) briefly in generation 2
+but converged toward $x = 8$ from generation 3 onwards. This near-optimal
+convergence is expected with a small population of 4 and no elitism --- the
+chromosome \texttt{[1,0,0,0]} ($x=8$) dominated via roulette selection because
+it had the highest fitness in most generations, making the GA converge quickly
+but settling at a local near-optimum rather than the true optimum $x=7$.
+
+% =============================================================================
+\section*{Part (c) --- Controlled Experiments \hfill \normalfont[5 Marks]}
+% =============================================================================
+
+\subsection*{Experiment Code}
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (c) --- 30-trial elitism and mutation rate experiments}]
+    TRIALS         = 30
+    POP_SIZE       = 4
+    NUM_GENS       = 20
+    P_M            = 0.1
+    FITNESS_THRESH = 50
+
+    # Experiment 1: Elitism=False vs Elitism=True, 30 trials each
+    for elitism_flag in [False, True]:
+        label = "Elitism=True " if elitism_flag else "Elitism=False"
+        best_fitness_list    = []
+        found_optimum_count  = 0
+        gens_to_thresh_list  = []
+
+        for trial in range(TRIALS):
+            random.seed(trial)
+            history = run_ga(POP_SIZE, NUM_GENS, P_M,
+                             elitism=elitism_flag, verbose=False)
+
+            best_fit_in_run = max(bf for _, bf, _ in history)
+            best_fitness_list.append(best_fit_in_run)
+
+            if any(bx == 7 for _, _, bx in history):
+                found_optimum_count += 1
+
+            for gen, bf, _ in history:
+                if bf >= FITNESS_THRESH:
+                    gens_to_thresh_list.append(gen)
+                    break
+
+        avg_best       = sum(best_fitness_list) / TRIALS
+        avg_gen_thresh = (sum(gens_to_thresh_list) / len(gens_to_thresh_list)
+                          if gens_to_thresh_list else float('nan'))
+
+    # Experiment 2: Mutation Rate Sweep, 30 trials each
+    for p_m_val in [0.01, 0.1, 0.3, 0.5]:
+        best_fitness_list = []
+        for trial in range(TRIALS):
+            random.seed(trial)
+            history = run_ga(POP_SIZE, NUM_GENS, p_m_val,
+                             elitism=False, verbose=False)
+            best_fitness_list.append(max(bf for _, bf, _ in history))
+        avg_best = sum(best_fitness_list) / TRIALS
+\end{lstlisting}
+
+\subsection*{Experiment Output}
+
+\begin{lstlisting}[style=outputstyle, caption={Part (c) --- Full printed output of both experiments}]
+====================================================================
+  Q4(c) Experiment 1 --- Elitism=False vs Elitism=True
+  pop_size=4 | generations=20 | p_m=0.1 | trials=30
+====================================================================
+
+  [Elitism=False]
+  ----------------------------------------------------
+  Average best fitness (over 30 trials)    : 53.83
+  Runs that found x=7 (true optimum)       : 25 / 30
+  Avg generations to first reach f >= 50   : 1.53
+
+  [Elitism=True ]
+  ----------------------------------------------------
+  Average best fitness (over 30 trials)    : 53.73
+  Runs that found x=7 (true optimum)       : 22 / 30
+  Avg generations to first reach f >= 50   : 1.50
+
+
+====================================================================
+  Q4(c) Experiment 2 --- Mutation Rate Sweep  (elitism=False)
+  pop_size=4 | generations=20 | trials=30
+====================================================================
+
+  Mutation Rate (p_m)        Avg Best Fitness
+  --------------------------------------------
+  0.01                                  52.33
+  0.1                                   53.83
+  0.3                                   54.00
+  0.5                                   54.00
+  --------------------------------------------
+\end{lstlisting}
+
+\subsection*{Results Tables}
+
+\begin{table}[h!]
+\centering
+\caption{Experiment 1 --- Elitism comparison over 30 trials
+         (\texttt{pop\_size=4}, \texttt{generations=20}, $p_m = 0.1$)}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Setting} & \textbf{Avg Best Fitness} & \textbf{Runs Found $x=7$} & \textbf{Avg Gens to $f \geq 50$} \\
+\midrule
+Elitism = False & 53.83 & 25 / 30 & 1.53 \\
+Elitism = True  & 53.73 & 22 / 30 & 1.50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\caption{Experiment 2 --- Mutation rate sweep over 30 trials
+         (\texttt{pop\_size=4}, \texttt{generations=20}, \texttt{elitism=False})}
+\begin{tabular}{cc}
+\toprule
+\textbf{Mutation Rate ($p_m$)} & \textbf{Average Best Fitness} \\
+\midrule
+0.01 & 52.33 \\
+0.10 & 53.83 \\
+0.30 & 54.00 \\
+0.50 & 54.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Analysis}
+
+Elitism did not provide a clear advantage in this experiment --- without elitism
+the GA found the true optimum $x=7$ more often (25 vs.\ 22 out of 30 runs) and
+achieved a marginally higher average best fitness (53.83 vs.\ 53.73).
+The likely reason is the very small population size of 4: with so few individuals,
+diversity is already limited regardless of whether the best is preserved, so
+elitism contributes little additional protection against regression.
+Both configurations converged to $f \geq 50$ within roughly 1.5 generations on
+average, confirming that roulette selection alone is sufficient for fast initial
+convergence on this simple unimodal landscape.
+In larger, more complex problems, elitism typically shows a stronger advantage by
+preventing the loss of an elite solution when high-quality individuals are rare.
+
+Regarding mutation rates, $p_m \in \{0.3, 0.5\}$ both achieved a perfect average
+of 54.00, meaning they consistently found the true optimum $x=7$ across all 30
+trials, while the very low rate $p_m = 0.01$ performed worst (52.33) because
+insufficient exploration causes premature convergence to near-optimal but
+suboptimal solutions like $x=8$.
+A very high mutation rate such as $p_m = 0.5$ is harmful in general because it
+randomises roughly half of all bits each generation, destroying the useful
+gene combinations that crossover and selection work to assemble, effectively
+reducing the GA to a random search on larger and more complex problems.
+
+% =============================================================================
+\section*{Part (d) --- Manual Worked Example \hfill \normalfont[5 Marks]}
+% =============================================================================
+
+\textit{No code is required for this part. All steps are worked manually below.}
+
+\medskip
+
+\noindent\textbf{Starting population:}
+$P_1 = [0,1,1,0]$,\; $P_2 = [1,0,0,1]$,\; $P_3 = [1,1,0,0]$,\; $P_4 = [0,0,1,1]$
+
+% ── Step 1 ────────────────────────────────────────────────────────────────────
+\subsection*{Step 1 --- Decode, Evaluate, and Compute Selection Probabilities}
+
+Each 4-bit chromosome is decoded as
+$x = b_3{\cdot}8 + b_2{\cdot}4 + b_1{\cdot}2 + b_0{\cdot}1$
+and evaluated with $f(x) = -x^2 + 14x + 5$.
+
+\begin{align*}
+    P_1 = [0,1,1,0] &\;\Rightarrow\; x = 0{\cdot}8+1{\cdot}4+1{\cdot}2+0{\cdot}1 = 6 &\quad f(6) &= -36+84+5 = 53 \\
+    P_2 = [1,0,0,1] &\;\Rightarrow\; x = 1{\cdot}8+0{\cdot}4+0{\cdot}2+1{\cdot}1 = 9 &\quad f(9) &= -81+126+5 = 50 \\
+    P_3 = [1,1,0,0] &\;\Rightarrow\; x = 1{\cdot}8+1{\cdot}4+0{\cdot}2+0{\cdot}1 = 12 &\quad f(12) &= -144+168+5 = 29 \\
+    P_4 = [0,0,1,1] &\;\Rightarrow\; x = 0{\cdot}8+0{\cdot}4+1{\cdot}2+1{\cdot}1 = 3 &\quad f(3) &= -9+42+5 = 38
+\end{align*}
+
+\[
+    \Sigma f = 53 + 50 + 29 + 38 = 170
+\]
+
+\begin{table}[h!]
+\centering
+\caption{Initial population --- decode, fitness, and selection probability}
+\begin{tabular}{ccccc}
+\toprule
+\textbf{Individual} & \textbf{Chromosome} & \boldmath$x$ & \boldmath$f(x)$ & \textbf{Selection Probability} \\
+\midrule
+$P_1$ & $[0,1,1,0]$ & 6  & 53 & $53/170 = 0.3118$ \\
+$P_2$ & $[1,0,0,1]$ & 9  & 50 & $50/170 = 0.2941$ \\
+$P_3$ & $[1,1,0,0]$ & 12 & 29 & $29/170 = 0.1706$ \\
+$P_4$ & $[0,0,1,1]$ & 3  & 38 & $38/170 = 0.2235$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ── Step 2 ────────────────────────────────────────────────────────────────────
+\subsection*{Step 2 --- Roulette Wheel Selection}
+
+Cumulative fitness ranges are built by accumulating selection probabilities:
+
+\begin{table}[h!]
+\centering
+\caption{Cumulative roulette wheel ranges}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Individual} & \boldmath$f(x)$ & \textbf{Cumulative Range} \\
+\midrule
+$P_1$ & 53 & $[0.0000,\; 0.3118)$ \\
+$P_2$ & 50 & $[0.3118,\; 0.6059)$ \\
+$P_3$ & 29 & $[0.6059,\; 0.7765)$ \\
+$P_4$ & 38 & $[0.7765,\; 1.0000]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Applying the four given random numbers:
+
+\begin{align*}
+    r_1 = 0.12 &\;\in [0.0000,\; 0.3118) \;\Rightarrow\; \textbf{Select } P_1 \\
+    r_2 = 0.47 &\;\in [0.3118,\; 0.6059) \;\Rightarrow\; \textbf{Select } P_2 \\
+    r_3 = 0.68 &\;\in [0.6059,\; 0.7765) \;\Rightarrow\; \textbf{Select } P_3 \\
+    r_4 = 0.91 &\;\in [0.7765,\; 1.0000] \;\Rightarrow\; \textbf{Select } P_4
+\end{align*}
+
+\begin{itemize}
+    \item \textbf{Parent Pair 1:} $P_1$ and $P_2$
+    \item \textbf{Parent Pair 2:} $P_3$ and $P_4$
+\end{itemize}
+
+% ── Step 3 ────────────────────────────────────────────────────────────────────
+\subsection*{Step 3 --- Single-Point Crossover at Position 2}
+
+Crossover is applied after bit 2 (i.e.\ the first two bits are kept, the
+last two are swapped).
+
+\medskip
+\noindent\textbf{Pair 1:} $P_1 = [\underbrace{0,1}_{\text{keep}} \mid \underbrace{1,0}_{\text{swap}}]$
+\quad and \quad
+$P_2 = [\underbrace{1,0}_{\text{keep}} \mid \underbrace{0,1}_{\text{swap}}]$
+
+\begin{align*}
+    O_1 &= [0,1] + [0,1] = [0,1,0,1] \;\Rightarrow\; x=5,\quad f(5)=-(25)+70+5=50 \\
+    O_2 &= [1,0] + [1,0] = [1,0,1,0] \;\Rightarrow\; x=10,\quad f(10)=-(100)+140+5=45
+\end{align*}
+
+\noindent\textbf{Pair 2:} $P_3 = [\underbrace{1,1}_{\text{keep}} \mid \underbrace{0,0}_{\text{swap}}]$
+\quad and \quad
+$P_4 = [\underbrace{0,0}_{\text{keep}} \mid \underbrace{1,1}_{\text{swap}}]$
+
+\begin{align*}
+    O_3 &= [1,1] + [1,1] = [1,1,1,1] \;\Rightarrow\; x=15,\quad f(15)=-(225)+210+5=-10 \\
+    O_4 &= [0,0] + [0,0] = [0,0,0,0] \;\Rightarrow\; x=0,\quad f(0)=0+0+5=5
+\end{align*}
+
+\begin{table}[h!]
+\centering
+\caption{All four offspring after crossover}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Offspring} & \textbf{Chromosome} & \boldmath$x$ & \boldmath$f(x)$ \\
+\midrule
+$O_1$ & $[0,1,0,1]$ & 5  & 50  \\
+$O_2$ & $[1,0,1,0]$ & 10 & 45  \\
+$O_3$ & $[1,1,1,1]$ & 15 & $-10$ \\
+$O_4$ & $[0,0,0,0]$ & 0  & 5   \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ── Step 4 ────────────────────────────────────────────────────────────────────
+\subsection*{Step 4 --- Bit-Flip Mutation on $O_1$}
+
+$O_1 = [0,1,0,1]$, per-bit random values $= [0.08,\; 0.43,\; 0.91,\; 0.05]$,
+$p_m = 0.1$. A bit is flipped if and only if its random value $< p_m$.
+
+\begin{table}[h!]
+\centering
+\caption{Bit-flip mutation applied to $O_1$}
+\begin{tabular}{ccccc}
+\toprule
+\textbf{Bit position} & \textbf{Original bit} & \textbf{Random value} & \textbf{Flip? ($r < 0.1$)} & \textbf{Result bit} \\
+\midrule
+1 & 0 & 0.08 & \textbf{Yes} & 1 \\
+2 & 1 & 0.43 & No           & 1 \\
+3 & 0 & 0.91 & No           & 0 \\
+4 & 1 & 0.05 & \textbf{Yes} & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\[
+    O_1^{\text{mutated}} = [1,1,0,0]
+    \;\Rightarrow\; x = 1{\cdot}8+1{\cdot}4+0{\cdot}2+0{\cdot}1 = 12
+    \;\Rightarrow\; f(12) = -144 + 168 + 5 = 29
+\]
+
+Bits 1 and 4 were flipped (random values 0.08 and 0.05 are both below $p_m = 0.1$),
+while bits 2 and 3 were kept unchanged. The mutated offspring \texttt{[1,1,0,0]}
+decodes to $x = 12$ with fitness $f(12) = 29$, which is lower than its pre-mutation
+fitness of 50. This illustrates that mutation is a stochastic operator --- it
+introduces diversity and enables exploration but does not guarantee improvement.
+
+\end{document}

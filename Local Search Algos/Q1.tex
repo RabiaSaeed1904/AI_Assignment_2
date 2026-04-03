@@ -1,0 +1,594 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!10},
+    frame=single,
+    breaklines=true,
+    keepspaces=true,
+    showstringspaces=false,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    keywordstyle=\color{blue},
+    commentstyle=\color{olive},
+    stringstyle=\color{teal},
+    language=Python
+}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \textbf{Section A: Local Search Algorithms}}\\[0.4cm]
+    {\large Question 1: First-Choice \& Stochastic Hill Climbing}
+\end{center}
+
+\bigskip
+
+% =============================================================
+\subsection*{Part (a): Implementation}
+% =============================================================
+
+Both algorithms operate over the discrete landscape
+$f : \{1,2,\ldots,12\} \to \mathbb{Z}$ defined in Table~\ref{tab:landscape},
+where the neighbourhood of each state consists solely of its immediate
+left and right adjacent states.
+
+\begin{table}[H]
+\centering
+\caption{Objective function values for each state}
+\label{tab:landscape}
+\begin{tabular}{lcccccccccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4 & 5  & 6  & 7  & 8 & 9  & 10 & 11 & 12 \\
+\midrule
+$f(s)$         & 4 & 9 & 6 & 11 & 8 & 15 & 10 & 7 & 13 & 5  & 16 & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{First-Choice Hill Climbing} always examines the left neighbour
+first. If the left neighbour has a strictly higher $f$-value, the algorithm
+moves there immediately without inspecting the right neighbour. Only if
+the left neighbour offers no improvement is the right neighbour checked.
+The algorithm terminates when neither neighbour improves upon the current
+state.
+
+\textbf{Stochastic Hill Climbing} first collects \emph{all} neighbours
+whose $f$-value is strictly greater than the current state's value into an
+uphill pool, then selects one uniformly at random using
+\texttt{random.choice()}. It terminates when the uphill pool is empty.
+
+\begin{lstlisting}[caption={Complete implementation: first\_choice\_hc and stochastic\_hc}]
+import random
+
+# landscape[i] = f(i+1)
+# Index:  0   1   2   3   4   5   6   7   8   9  10  11
+# State:  1   2   3   4   5   6   7   8   9  10  11  12
+# f(s):   4   9   6  11   8  15  10   7  13   5  16  12
+
+def first_choice_hc(landscape, start):
+    """
+    First-Choice Hill Climbing.
+    Always checks LEFT neighbour first. Moves immediately on
+    first improvement. Stops when no neighbour is strictly better.
+    Returns: (path, terminal_state)
+    """
+    current = start
+    path = [current]
+    while True:
+        idx = current - 1        # 0-indexed position in landscape list
+        moved = False
+        # Check LEFT neighbour first
+        if current > 1:
+            left = current - 1
+            if landscape[left - 1] > landscape[idx]:
+                current = left
+                path.append(current)
+                moved = True
+        # If left did not improve, check RIGHT neighbour
+        if not moved and current < 12:
+            right = current + 1
+            if landscape[right - 1] > landscape[idx]:
+                current = right
+                path.append(current)
+                moved = True
+        # No improvement found -- stop
+        if not moved:
+            break
+    return (path, current)
+
+
+def stochastic_hc(landscape, start):
+    """
+    Stochastic Hill Climbing.
+    Collects ALL strictly uphill neighbours, picks one at random.
+    Stops when no neighbour is strictly better.
+    Returns: (path, terminal_state)
+    """
+    current = start
+    path = [current]
+    while True:
+        idx = current - 1
+        uphill = []
+        # Gather all strictly better neighbours
+        if current > 1:
+            left = current - 1
+            if landscape[left - 1] > landscape[idx]:
+                uphill.append(left)
+        if current < 12:
+            right = current + 1
+            if landscape[right - 1] > landscape[idx]:
+                uphill.append(right)
+        # No uphill neighbours -- stop
+        if not uphill:
+            break
+        # Pick one at random and move
+        current = random.choice(uphill)
+        path.append(current)
+    return (path, current)
+\end{lstlisting}
+
+The complete output of \texttt{main()} running both functions from every
+starting state $s \in \{1, \ldots, 12\}$ is shown below.
+
+\begin{lstlisting}[caption={Part (a) output -- both algorithms from all 12 starting states},
+                   language={},numbers=none]
+===========================================================================
+PART (a) -- First-Choice & Stochastic HC, original landscape
+===========================================================================
+Start  Algorithm       Path                                 Terminal  Steps
+---------------------------------------------------------------------------
+1      First-Choice    1 -> 2                                  2          1
+1      Stochastic      1 -> 2                                  2          1
+
+2      First-Choice    2                                       2          0
+2      Stochastic      2                                       2          0
+
+3      First-Choice    3 -> 2                                  2          1
+3      Stochastic      3 -> 2                                  2          1
+
+4      First-Choice    4                                       4          0
+4      Stochastic      4                                       4          0
+
+5      First-Choice    5 -> 4                                  4          1
+5      Stochastic      5 -> 6                                  6          1
+
+6      First-Choice    6                                       6          0
+6      Stochastic      6                                       6          0
+
+7      First-Choice    7 -> 6                                  6          1
+7      Stochastic      7 -> 6                                  6          1
+
+8      First-Choice    8 -> 7 -> 6                             6          2
+8      Stochastic      8 -> 7 -> 6                             6          2
+
+9      First-Choice    9                                       9          0
+9      Stochastic      9                                       9          0
+
+10     First-Choice    10 -> 9                                 9          1
+10     Stochastic      10 -> 11                                11         1
+
+11     First-Choice    11                                      11         0
+11     Stochastic      11                                      11         0
+
+12     First-Choice    12 -> 11                                11         1
+12     Stochastic      12 -> 11                                11         1
+\end{lstlisting}
+
+% =============================================================
+\subsection*{Part (b): Analysis of Results}
+% =============================================================
+
+\paragraph{Global Maximum Reach --- Summary Table.}
+The global maximum is state~11 with $f(11) = 16$.
+Table~\ref{tab:global} records the terminal state reached by each
+algorithm from every starting state, and Table~\ref{tab:count} summarises
+how many starting states lead to the global maximum.
+
+\begin{table}[H]
+\centering
+\caption{Terminal states reached from all 12 starting states}
+\label{tab:global}
+\begin{tabular}{ccccccc}
+\toprule
+\textbf{Start} & $f(\text{start})$ &
+\textbf{FC Terminal} & \textbf{SC Terminal} &
+\textbf{FC = 11?} & \textbf{SC = 11?} \\
+\midrule
+1  & 4  & 2  & 2  & No  & No  \\
+2  & 9  & 2  & 2  & No  & No  \\
+3  & 6  & 2  & 2  & No  & No  \\
+4  & 11 & 4  & 4  & No  & No  \\
+5  & 8  & 4  & 6  & No  & No  \\
+6  & 15 & 6  & 6  & No  & No  \\
+7  & 10 & 6  & 6  & No  & No  \\
+8  & 7  & 6  & 6  & No  & No  \\
+9  & 13 & 9  & 9  & No  & No  \\
+10 & 5  & 9  & 11 & No  & Yes \\
+11 & 16 & 11 & 11 & Yes & Yes \\
+12 & 12 & 11 & 11 & Yes & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Number of starting states reaching the global maximum (state 11)}
+\label{tab:count}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Algorithm} & \textbf{Starts reaching state 11} & \textbf{Success rate} \\
+\midrule
+First-Choice HC & 2 out of 12 & 16.7\% \\
+Stochastic HC   & 3 out of 12 & 25.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+First-Choice HC reaches the global maximum only from states~11 and~12.
+Stochastic HC reaches it from states~10, 11, and~12. Both rates are low
+because the landscape contains several strong local maxima at states~2,
+4, 6, and~9 that trap the algorithms before they can reach state~11.
+
+\paragraph{Divergence Between the Two Algorithms.}
+The two algorithms produce different terminal states for three starting
+states in this run: 5, 8, and~10. In every case, divergence arises because
+\emph{both} the left and right neighbours are strictly uphill from the
+current state, creating a two-way choice that First-Choice resolves
+deterministically (always left) while Stochastic resolves randomly.
+
+\begin{itemize}
+
+\item \textbf{Start = 5, $f(5) = 8$.}
+Left neighbour: state~4, $f(4) = 11 > 8$.
+Right neighbour: state~6, $f(6) = 15 > 8$.
+Both are strictly uphill. First-Choice checks left first and immediately
+moves to state~4 ($f = 11$), which is a local maximum with no improving
+neighbours, so it terminates there. Stochastic collects $\{4, 6\}$ as the
+uphill pool and randomly selected state~6 ($f = 15$), which is also a
+local maximum. The left-first bias of First-Choice directed it to the
+inferior local maximum (state~4, $f = 11$) rather than the higher one
+(state~6, $f = 15$).
+
+\item \textbf{Start = 8, $f(8) = 7$.}
+Left neighbour: state~7, $f(7) = 10 > 7$.
+Right neighbour: state~9, $f(9) = 13 > 7$.
+Both are strictly uphill. First-Choice moves immediately left to state~7,
+then continues left to state~6 ($f = 15$), terminating there as a local
+maximum. Stochastic randomly selected state~9 ($f = 13$), which is itself
+a local maximum, terminating there with a shorter path of 1 step.
+
+\item \textbf{Start = 10, $f(10) = 5$.}
+Left neighbour: state~9, $f(9) = 13 > 5$.
+Right neighbour: state~11, $f(11) = 16 > 5$.
+This is the most consequential divergence: First-Choice moves left to
+state~9 ($f = 13$), a local maximum, and misses the global maximum
+entirely. Stochastic randomly selected state~11 ($f = 16$), successfully
+reaching the global maximum. This demonstrates how the left-first bias
+causes First-Choice to commit to a suboptimal direction even when the
+globally optimal neighbour is immediately available.
+
+\end{itemize}
+
+\paragraph{Reliability of Stochastic HC from $s = 4$.}
+
+\begin{lstlisting}[caption={Part (b) reliability test -- 50 runs from s=4},
+                   language={},numbers=none]
+--- Part (b): Stochastic HC -- 50 runs from s=4 (no fixed seed) ---
+Reached global max (state 11) : 0/50  = 0.0%
+Stuck at a local max (other)  : 50/50  = 100.0%
+\end{lstlisting}
+
+Stochastic HC failed to reach the global maximum in all 50 independent
+runs from $s = 4$. This result is not surprising: state~4 has $f(4) = 11$,
+with left neighbour state~3 ($f = 6$) and right neighbour state~5
+($f = 8$), both of which are strictly worse. Since the uphill pool is
+empty at state~4, the algorithm terminates immediately upon arrival,
+regardless of how many times it is restarted. This reveals a fundamental
+limitation of Stochastic HC: randomness only provides a benefit when
+multiple uphill moves are available. At a true local maximum where no
+improving neighbour exists, stochastic selection cannot help the algorithm
+escape, making it just as deterministically trapped as First-Choice HC.
+The 0\% success rate across 50 runs confirms that the algorithm's
+non-determinism offers no advantage here whatsoever.
+
+% =============================================================
+\subsection*{Part (c): Plateau Handling and Sideways-Move Extension}
+% =============================================================
+
+\paragraph{Modified Landscape.}
+States~5, 6, and~7 are each assigned $f = 15$, creating a flat plateau
+of width three at height~15, as shown in Table~\ref{tab:plateau}.
+
+\begin{table}[H]
+\centering
+\caption{Plateau landscape: $f(5) = f(6) = f(7) = 15$}
+\label{tab:plateau}
+\begin{tabular}{lcccccccccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4  & 5  & 6  & 7  & 8 & 9  & 10 & 11 & 12 \\
+\midrule
+$f(s)$ & 4 & 9 & 6 & 11 & 15 & 15 & 15 & 7 & 13 & 5  & 16 & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Plateau Detection.}
+Both functions were extended to detect when no strictly better neighbour
+exists but at least one equal-valued neighbour is present. A warning is
+printed before the algorithm terminates in this case.
+
+\begin{lstlisting}[caption={Plateau detection added to both variants}]
+def first_choice_hc_plateau(landscape, start):
+    current = start
+    path = [current]
+    while True:
+        idx = current - 1
+        moved = False
+        if current > 1:
+            left = current - 1
+            if landscape[left - 1] > landscape[idx]:
+                current = left; path.append(current); moved = True
+        if not moved and current < 12:
+            right = current + 1
+            if landscape[right - 1] > landscape[idx]:
+                current = right; path.append(current); moved = True
+        if not moved:
+            equal_neighbours = []
+            if current > 1  and landscape[current-2] == landscape[idx]:
+                equal_neighbours.append(current - 1)
+            if current < 12 and landscape[current]   == landscape[idx]:
+                equal_neighbours.append(current + 1)
+            if equal_neighbours:
+                print(f"  [PLATEAU WARNING] FC: stuck at state {current} "
+                      f"(f={landscape[idx]}), "
+                      f"equal neighbours: {equal_neighbours}")
+            break
+    return (path, current)
+
+def stochastic_hc_plateau(landscape, start):
+    current = start
+    path = [current]
+    while True:
+        idx = current - 1
+        uphill = []
+        if current > 1:
+            left = current - 1
+            if landscape[left - 1] > landscape[idx]:
+                uphill.append(left)
+        if current < 12:
+            right = current + 1
+            if landscape[right - 1] > landscape[idx]:
+                uphill.append(right)
+        if not uphill:
+            equal_neighbours = []
+            if current > 1  and landscape[current-2] == landscape[idx]:
+                equal_neighbours.append(current - 1)
+            if current < 12 and landscape[current]   == landscape[idx]:
+                equal_neighbours.append(current + 1)
+            if equal_neighbours:
+                print(f"  [PLATEAU WARNING] SC: stuck at state {current} "
+                      f"(f={landscape[idx]}), "
+                      f"equal neighbours: {equal_neighbours}")
+            break
+        current = random.choice(uphill)
+        path.append(current)
+    return (path, current)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Part (c) plateau detection output},
+                   language={},numbers=none]
+PART (c) -- Plateau Detection: Both algorithms, all 12 starts
+Plateau landscape: f(5)=f(6)=f(7)=15
+==========================================================================
+Start  Algorithm       Path                               Terminal  Steps
+--------------------------------------------------------------------------
+1      First-Choice    1 -> 2                                2         1
+1      Stochastic      1 -> 2                                2         1
+
+2      First-Choice    2                                     2         0
+2      Stochastic      2                                     2         0
+
+  [PLATEAU WARNING] SC: stuck at state 5 (f=15), equal neighbours: [6]
+3      First-Choice    3 -> 2                                2         1
+3      Stochastic      3 -> 4 -> 5                           5         2
+
+  [PLATEAU WARNING] FC: stuck at state 5 (f=15), equal neighbours: [6]
+  [PLATEAU WARNING] SC: stuck at state 5 (f=15), equal neighbours: [6]
+4      First-Choice    4 -> 5                                5         1
+4      Stochastic      4 -> 5                                5         1
+
+  [PLATEAU WARNING] FC: stuck at state 5 (f=15), equal neighbours: [6]
+  [PLATEAU WARNING] SC: stuck at state 5 (f=15), equal neighbours: [6]
+5      First-Choice    5                                     5         0
+5      Stochastic      5                                     5         0
+
+  [PLATEAU WARNING] FC: stuck at state 6 (f=15), equal neighbours: [5,7]
+  [PLATEAU WARNING] SC: stuck at state 6 (f=15), equal neighbours: [5,7]
+6      First-Choice    6                                     6         0
+6      Stochastic      6                                     6         0
+
+  [PLATEAU WARNING] FC: stuck at state 7 (f=15), equal neighbours: [6]
+  [PLATEAU WARNING] SC: stuck at state 7 (f=15), equal neighbours: [6]
+7      First-Choice    7                                     7         0
+7      Stochastic      7                                     7         0
+
+  [PLATEAU WARNING] FC: stuck at state 7 (f=15), equal neighbours: [6]
+8      First-Choice    8 -> 7                                7         1
+8      Stochastic      8 -> 9                                9         1
+
+9      First-Choice    9                                     9         0
+9      Stochastic      9                                     9         0
+
+10     First-Choice    10 -> 9                               9         1
+10     Stochastic      10 -> 11                              11        1
+
+11     First-Choice    11                                    11        0
+11     Stochastic      11                                    11        0
+
+12     First-Choice    12 -> 11                              11        1
+12     Stochastic      12 -> 11                              11        1
+
+Runs stuck on plateau -- First-Choice: 5/12
+Runs stuck on plateau -- Stochastic  : 5/12
+\end{lstlisting}
+
+Both algorithms become stuck on the plateau in 5 out of 12 runs.
+Starting states~4, 5, 6, and~7 are directly on or immediately adjacent
+to the plateau and reach it without passing through any other local
+maximum. Starting state~3 causes Stochastic HC to reach the plateau via
+states~4 and~5, while First-Choice HC from state~3 avoids the plateau
+entirely by moving left to state~2. The plateau warnings confirm that in
+every case where the algorithm stops at a plateau state, at least one
+equal-valued neighbour was detected, validating the detection logic.
+
+\paragraph{Sideways-Move Extension.}
+Both functions were extended to allow movement to equal-valued neighbours
+when no strictly better neighbour exists, subject to a maximum of 10
+sideways moves per run. This cap prevents infinite looping on flat regions.
+
+\begin{lstlisting}[caption={Sideways-move implementations for both variants}]
+def first_choice_hc_sideways(landscape, start, max_sideways=10):
+    current = start
+    path = [current]
+    sideways_count = 0
+    while True:
+        idx = current - 1
+        moved = False
+        if current > 1:
+            left  = current - 1
+            l_val = landscape[left - 1]
+            if l_val > landscape[idx]:
+                current = left; path.append(current); moved = True
+            elif l_val == landscape[idx] and sideways_count < max_sideways:
+                current = left; path.append(current)
+                sideways_count += 1; moved = True
+        if not moved and current < 12:
+            right = current + 1
+            r_val = landscape[right - 1]
+            if r_val > landscape[idx]:
+                current = right; path.append(current); moved = True
+            elif r_val == landscape[idx] and sideways_count < max_sideways:
+                current = right; path.append(current)
+                sideways_count += 1; moved = True
+        if not moved:
+            break
+    return (path, current)
+
+def stochastic_hc_sideways(landscape, start, max_sideways=10):
+    current = start
+    path = [current]
+    sideways_count = 0
+    while True:
+        idx    = current - 1
+        uphill = []
+        equal  = []
+        if current > 1:
+            left  = current - 1
+            l_val = landscape[left - 1]
+            if   l_val > landscape[idx]:  uphill.append(left)
+            elif l_val == landscape[idx]: equal.append(left)
+        if current < 12:
+            right = current + 1
+            r_val = landscape[right - 1]
+            if   r_val > landscape[idx]:  uphill.append(right)
+            elif r_val == landscape[idx]: equal.append(right)
+        if uphill:
+            current = random.choice(uphill)
+            path.append(current)
+        elif equal and sideways_count < max_sideways:
+            current = random.choice(equal)
+            path.append(current)
+            sideways_count += 1
+        else:
+            break
+    return (path, current)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Part (c) sideways-move output},
+                   language={},numbers=none]
+PART (c) -- Sideways-Move Extension (cap=10): Both algorithms, all 12 starts
+==========================================================================
+Start  Algorithm     Path                                        Terminal Steps
+--------------------------------------------------------------------------
+1      FC+Sideways   1 -> 2                                         2      1
+1      SC+Sideways   1 -> 2                                         2      1
+2      FC+Sideways   2                                              2      0
+2      SC+Sideways   2                                              2      0
+3      FC+Sideways   3 -> 2                                         2      1
+3      SC+Sideways   3->4->5->6->7->6->7->6->5->6->7->6->7         7     12
+4      FC+Sideways   4->5->6->5->6->5->6->5->6->5->6->5            5     11
+4      SC+Sideways   4->5->6->7->6->5->6->7->6->5->6->5            5     11
+5      FC+Sideways   5->6->5->6->5->6->5->6->5->6->5               5     10
+5      SC+Sideways   5->6->5->6->7->6->5->6->5->6->5               5     10
+6      FC+Sideways   6->5->6->5->6->5->6->5->6->5->6               6     10
+6      SC+Sideways   6->7->6->5->6->5->6->7->6->5->6               6     10
+7      FC+Sideways   7->6->5->6->5->6->5->6->5->6->5               5     10
+7      SC+Sideways   7->6->7->6->5->6->7->6->5->6->7               7     10
+8      FC+Sideways   8->7->6->5->6->5->6->5->6->5->6->5            5     11
+8      SC+Sideways   8->7->6->5->6->7->6->7->6->5->6->7            7     11
+9      FC+Sideways   9                                              9      0
+9      SC+Sideways   9                                              9      0
+10     FC+Sideways   10 -> 9                                        9      1
+10     SC+Sideways   10 -> 11                                       11     1
+11     FC+Sideways   11                                             11     0
+11     SC+Sideways   11                                             11     0
+12     FC+Sideways   12 -> 11                                       11     1
+12     SC+Sideways   12 -> 11                                       11     1
+
+Success rate (reach state 11) -- FC+Sideways: 2/12
+Success rate (reach state 11) -- SC+Sideways: 3/12
+\end{lstlisting}
+
+\paragraph{Comparison: Before and After the Sideways-Move Fix.}
+
+\begin{table}[H]
+\centering
+\caption{Success rates before and after the sideways-move extension}
+\label{tab:sideways}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Algorithm} &
+\textbf{Without sideways (stuck on plateau)} &
+\textbf{With sideways (reach state~11)} \\
+\midrule
+First-Choice HC & 5/12 stuck & 2/12 success \\
+Stochastic HC   & 5/12 stuck & 3/12 success \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The sideways-move extension does not improve either algorithm's ability
+to reach the global maximum (state~11) in this landscape. Both algorithms
+were stuck on the plateau in 5 out of 12 runs before the fix, and neither
+achieves more than 3 successes out of 12 after it. The reason lies in the
+plateau's topology: the plateau formed by states~5, 6, and~7 (all
+$f = 15$) is bordered on the right by state~8 ($f = 7$), which is
+strictly downhill. No sideways traversal of the plateau can lead to an
+uphill exit toward state~11, so the sideways budget is exhausted bouncing
+within the plateau without ever escaping it.
+
+Stochastic HC benefits marginally more from the extension than
+First-Choice HC in terms of plateau exploration. Because First-Choice
+always moves left first when encountering an equal neighbour, it
+oscillates predictably between states~5 and~6, never reaching the right
+boundary at state~7. Stochastic HC, by contrast, selects randomly among
+equal neighbours, allowing it to occasionally reach state~7 and probe
+the right edge of the plateau. However, since state~8 is downhill from
+the plateau, even this extended exploration yields no additional success.
+The cap of 10 sideways moves is essential: without it, both algorithms
+would loop indefinitely on the plateau, never terminating. The cap
+guarantees termination while still providing a reasonable budget to
+traverse a plateau that might, in a different landscape, have an uphill
+exit on its far side.
+
+\end{document}

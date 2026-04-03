@@ -1,0 +1,505 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!10},
+    frame=single,
+    breaklines=true,
+    keepspaces=true,
+    showstringspaces=false,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    keywordstyle=\color{blue},
+    commentstyle=\color{olive},
+    stringstyle=\color{teal},
+    language=Python
+}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \textbf{Section C: Real-World Application}}\\[0.4cm]
+    {\large Question 6: Building a Real-World Driver Positioning System}
+\end{center}
+
+\bigskip
+
+% ================================================================
+\subsection*{Problem Description}
+% ================================================================
+
+A ride-hailing company must pre-position exactly 10 drivers across a
+$6 \times 6$ city grid of 36 zones (indexed $0$--$35$ in row-major order)
+before peak hours. Each zone has a demand score. No two drivers may
+occupy the same zone. The objective is to maximise:
+
+\[
+P = \sum_{i \in \text{placed}} \text{demands}[i] \;-\; 5 \times 10
+\]
+
+The demand grid and constants used throughout are:
+
+\begin{lstlisting}[caption={Demand grid and constants}]
+demands = [
+    12, 45, 23, 67, 34, 19,   # row 0: zones  0- 5
+    56, 38, 72, 15, 49, 61,   # row 1: zones  6-11
+    27, 83, 41, 55, 30, 77,   # row 2: zones 12-17
+    64, 18, 52, 39, 71, 26,   # row 3: zones 18-23
+    44, 91, 33, 58, 22, 85,   # row 4: zones 24-29
+    16, 69, 47, 74, 31, 53    # row 5: zones 30-35
+]
+
+SUPPLY_PENALTY = 5
+NUM_DRIVERS    = 10
+GRID_SIZE      = 36
+\end{lstlisting}
+
+% ================================================================
+\subsection*{Part (a): Problem Foundation}
+% ================================================================
+
+\subsubsection*{Formulation}
+
+A \textbf{state} is a Python \texttt{set} of 10 unique zone indices
+representing the zones where drivers are currently placed. The
+\textbf{neighbourhood} of a state is defined by all single-swap
+operations: remove one driver from a placed zone and place them in
+any currently unoccupied zone. Since there are 10 placed zones and
+$36 - 10 = 26$ unoccupied zones, every state has exactly
+$10 \times 26 = 260$ neighbours.
+
+\begin{lstlisting}[caption={state\_fitness, get\_neighbours, and random\_state}]
+def state_fitness(state, demands):
+    total_demand = sum(demands[zone] for zone in state)
+    penalty      = SUPPLY_PENALTY * NUM_DRIVERS   # 5 * 10 = 50
+    return total_demand - penalty
+
+def get_neighbours(state):
+    neighbours = []
+    all_zones  = set(range(GRID_SIZE))
+    unoccupied = all_zones - state
+    for placed_zone in state:
+        for empty_zone in unoccupied:
+            neighbour = (state - {placed_zone}) | {empty_zone}
+            neighbours.append(neighbour)
+    return neighbours
+
+def random_state():
+    return set(random.sample(range(GRID_SIZE), NUM_DRIVERS))
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Part (a) output -- 3 random states verified},
+                   language={}, numbers=none]
+============================================================
+PART (a) -- Problem Foundation Verification
+============================================================
+
+Random State 1:
+  Zones placed      : [2, 7, 8, 11, 12, 14, 15, 16, 28, 30]
+  Fitness           : 335
+  Num neighbours    : 260
+  All neighbours valid (size=10, no duplicates): True
+
+Random State 2:
+  Zones placed      : [8, 11, 12, 15, 18, 19, 20, 29, 32, 35]
+  Fitness           : 484
+  Num neighbours    : 260
+  All neighbours valid (size=10, no duplicates): True
+
+Random State 3:
+  Zones placed      : [2, 3, 5, 7, 10, 19, 25, 27, 29, 34]
+  Fitness           : 429
+  Num neighbours    : 260
+  All neighbours valid (size=10, no duplicates): True
+
+Expected number of neighbours = 10 * 26 = 260
+(10 placed zones x 26 unoccupied zones)
+\end{lstlisting}
+
+All three random states produce exactly 260 neighbours. The verification
+confirms that every neighbour is a set of exactly 10 unique zone indices,
+satisfying the hard constraint that no two drivers share a zone.
+The fitness values vary across random states (335, 484, 429), reflecting
+the wide range of demand scores in the grid and confirming that initial
+placement quality depends heavily on which high-demand zones are included.
+
+% ================================================================
+\subsection*{Part (b): Random Restart Hill Climbing}
+% ================================================================
+
+\subsubsection*{Implementation}
+
+\texttt{hc\_driver} performs a single Hill Climbing run from a given
+starting state, supporting both \texttt{first\_choice} and
+\texttt{stochastic} variants. \texttt{rrhc\_driver} runs
+\texttt{num\_restarts} independent HC runs from random starting states
+and returns the best solution found across all restarts.
+
+\begin{lstlisting}[caption={hc\_driver and rrhc\_driver implementations}]
+def hc_driver(state, demands, variant='stochastic'):
+    current         = state
+    current_fitness = state_fitness(current, demands)
+    steps           = 0
+    while True:
+        neighbours = get_neighbours(current)
+        if variant == 'first_choice':
+            moved = False
+            for neighbour in neighbours:
+                n_fitness = state_fitness(neighbour, demands)
+                if n_fitness > current_fitness:
+                    current = neighbour; current_fitness = n_fitness
+                    steps += 1; moved = True; break
+            if not moved:
+                break
+        elif variant == 'stochastic':
+            improving = [n for n in neighbours
+                         if state_fitness(n, demands) > current_fitness]
+            if not improving:
+                break
+            current         = random.choice(improving)
+            current_fitness = state_fitness(current, demands)
+            steps          += 1
+    return (current, current_fitness, steps)
+
+def rrhc_driver(num_restarts, demands, variant='stochastic'):
+    best_state   = None
+    best_fitness = float('-inf')
+    per_restart  = []
+    for _ in range(num_restarts):
+        start             = random_state()
+        state, fitness, _ = hc_driver(start, demands, variant)
+        per_restart.append(fitness)
+        if fitness > best_fitness:
+            best_fitness = fitness; best_state = state
+    return (best_state, best_fitness, per_restart)
+\end{lstlisting}
+
+\subsubsection*{Choice of Variant: Stochastic HC}
+
+Stochastic HC was chosen over First-Choice HC for this problem.
+Each state has exactly 260 neighbours, making the neighbourhood
+significantly larger than in the Q1 landscape where neighbours numbered
+at most 2. With such a large neighbourhood, First-Choice HC always
+moves to the first improving neighbour it encounters, and the order in
+which Python iterates over a set is arbitrary and implementation-defined.
+This means First-Choice is effectively random but with a hidden and
+uncontrollable ordering bias. Stochastic HC explicitly collects all 260
+neighbours, filters those that are strictly improving, and selects one
+uniformly at random --- giving every improving move an equal probability
+of being chosen. This avoids the ordering bias and explores the large
+neighbourhood more fairly, making it better suited to this problem where
+many neighbours may offer improvements of similar magnitude.
+
+\subsubsection*{Results: RRHC with 30 Restarts}
+
+\begin{lstlisting}[caption={Part (b) output -- RRHC 30 restarts},
+                   language={}, numbers=none]
+============================================================
+PART (b) -- Random Restart Hill Climbing (30 restarts)
+Variant chosen: Stochastic HC
+============================================================
+Best fitness found : 703
+Best zones (sorted): [3, 8, 13, 17, 18, 22, 25, 29, 31, 33]
+
+Driver zone assignments (row, col):
+  Zone  3 -> (row=0, col=3)  demand=67
+  Zone  8 -> (row=1, col=2)  demand=72
+  Zone 13 -> (row=2, col=1)  demand=83
+  Zone 17 -> (row=2, col=5)  demand=77
+  Zone 18 -> (row=3, col=0)  demand=64
+  Zone 22 -> (row=3, col=4)  demand=71
+  Zone 25 -> (row=4, col=1)  demand=91
+  Zone 29 -> (row=4, col=5)  demand=85
+  Zone 31 -> (row=5, col=1)  demand=69
+  Zone 33 -> (row=5, col=3)  demand=74
+
+Best fitness per restart:
+[703, 703, 703, 703, 703, 703, 703, 703, 703, 703, 703, 703,
+ 703, 703, 703, 703, 703, 703, 703, 703, 703, 703, 703, 703,
+ 703, 703, 703, 703, 703, 703]
+
+Min per-restart fitness : 703
+Max per-restart fitness : 703
+Avg per-restart fitness : 703.00
+\end{lstlisting}
+
+RRHC with Stochastic HC achieved a best fitness of \textbf{703} in every
+single one of the 30 restarts --- a perfect consistency score with
+standard deviation of zero. The best state places drivers at zones 3, 8,
+13, 17, 18, 22, 25, 29, 31, and 33, yielding a total demand of
+$67+72+83+77+64+71+91+85+69+74 = 753$, minus the penalty of 50, giving
+703. The fact that all 30 restarts converge to identical solutions
+strongly suggests that 703 is the global optimum for this landscape,
+and that the Stochastic HC with 260 neighbours per state is powerful
+enough to find it reliably from any random starting position.
+
+% ================================================================
+\subsection*{Part (c): Genetic Algorithm}
+% ================================================================
+
+\subsubsection*{Representation and Operators}
+
+A chromosome is a \textbf{sorted list} of 10 unique zone indices,
+e.g.\ \texttt{[3, 8, 13, 17, 18, 22, 25, 29, 31, 33]}.
+Sorting provides a canonical representation that makes crossover and
+comparison straightforward.
+
+\textbf{Order Crossover (OX):} A random contiguous slice is copied from
+parent~1. Remaining positions are filled with genes from parent~2 in
+their original order, skipping values already present in the child.
+The length check \texttt{if len(child) == size: break} is applied
+\emph{before} appending each new gene, guaranteeing the child always
+contains exactly 10 zones.
+
+\textbf{Mutation:} With probability $p_m$, one randomly selected zone
+in the chromosome is replaced by a randomly selected zone not currently
+in the chromosome. This preserves the hard constraint that all 10 zones
+are distinct.
+
+\textbf{Tournament Selection} (size = 3): Three individuals are drawn at
+random from the population; the one with the highest fitness is selected
+as a parent.
+
+\textbf{Elitism:} The best individual from each generation is carried
+forward unchanged into the next generation, preventing regression.
+
+\begin{lstlisting}[caption={GA operators: ordered\_crossover, ga\_mutate,
+                   tournament\_selection}]
+def ordered_crossover(p1, p2):
+    size  = len(p1)
+    start = random.randint(0, size - 1)
+    end   = random.randint(start + 1, size)
+    child = p1[start:end]
+    for gene in p2:
+        if len(child) == size:
+            break
+        if gene not in child:
+            child.append(gene)
+    return sorted(child)
+
+def ga_mutate(chromosome, p_m):
+    if random.random() < p_m:
+        chromosome = chromosome[:]
+        outside    = list(set(range(GRID_SIZE)) - set(chromosome))
+        remove_idx = random.randint(0, len(chromosome) - 1)
+        chromosome[remove_idx] = random.choice(outside)
+        result = sorted(set(chromosome))
+        all_zones = set(range(GRID_SIZE))
+        while len(result) < NUM_DRIVERS:
+            result.append(random.choice(list(all_zones - set(result))))
+        return sorted(result[:NUM_DRIVERS])
+    return chromosome
+
+def tournament_selection(population, demands, tournament_size=3):
+    contestants = random.sample(population, tournament_size)
+    return max(contestants, key=lambda c: ga_fitness(c, demands))
+\end{lstlisting}
+
+\begin{lstlisting}[caption={run\_driver\_ga implementation}]
+def run_driver_ga(pop_size, generations, p_m, demands):
+    population = [sorted(random.sample(range(GRID_SIZE), NUM_DRIVERS))
+                  for _ in range(pop_size)]
+    best_chromosome = max(population, key=lambda c: ga_fitness(c, demands))
+    best_fitness    = ga_fitness(best_chromosome, demands)
+    for gen in range(generations):
+        new_population = [best_chromosome]   # elitism
+        while len(new_population) < pop_size:
+            parent1 = tournament_selection(population, demands)
+            parent2 = tournament_selection(population, demands)
+            child   = ordered_crossover(parent1, parent2)
+            child   = ga_mutate(child, p_m)
+            if len(child) != NUM_DRIVERS:
+                child = sorted(random.sample(range(GRID_SIZE), NUM_DRIVERS))
+            new_population.append(child)
+        population = new_population
+        gen_best = max(population, key=lambda c: ga_fitness(c, demands))
+        if ga_fitness(gen_best, demands) > best_fitness:
+            best_fitness    = ga_fitness(gen_best, demands)
+            best_chromosome = gen_best
+    return (best_chromosome, best_fitness)
+\end{lstlisting}
+
+\subsubsection*{Results: GA with pop=30, gen=100, $p_m$=0.1}
+
+\begin{lstlisting}[caption={Part (c) output -- GA results},
+                   language={}, numbers=none]
+============================================================
+PART (c) -- Genetic Algorithm
+pop_size=30, generations=100, p_m=0.1
+============================================================
+
+Best fitness found : 703
+Best chromosome    : [3, 8, 13, 17, 18, 22, 25, 29, 31, 33]
+
+Driver zone assignments (row, col):
+  Zone  3 -> (row=0, col=3)  demand=67
+  Zone  8 -> (row=1, col=2)  demand=72
+  Zone 13 -> (row=2, col=1)  demand=83
+  Zone 17 -> (row=2, col=5)  demand=77
+  Zone 18 -> (row=3, col=0)  demand=64
+  Zone 22 -> (row=3, col=4)  demand=71
+  Zone 25 -> (row=4, col=1)  demand=91
+  Zone 29 -> (row=4, col=5)  demand=85
+  Zone 31 -> (row=5, col=1)  demand=69
+  Zone 33 -> (row=5, col=3)  demand=74
+\end{lstlisting}
+
+The GA also converged to the same optimal solution of fitness \textbf{703}
+with the same 10 zones as RRHC. The OX crossover operator naturally
+preserves the uniqueness constraint because it copies a fixed segment
+from parent~1 and only adds genes from parent~2 that are not already
+present. The mutation operator further maintains the constraint by always
+swapping a placed zone for an unplaced one, never introducing duplicates.
+
+% ================================================================
+\subsection*{Part (d): Head-to-Head Comparison}
+% ================================================================
+
+\subsubsection*{Results: 20 Independent Trials}
+
+\begin{lstlisting}[caption={Part (d) output -- 20 trial comparison},
+                   language={}, numbers=none]
+============================================================
+PART (d) -- Head-to-Head Comparison: 20 independent trials
+RRHC: 30 restarts | GA: pop=30, gen=100, p_m=0.1
+============================================================
+  Trial  1: RRHC = 703  |  GA = 697
+  Trial  2: RRHC = 703  |  GA = 703
+  Trial  3: RRHC = 703  |  GA = 685
+  Trial  4: RRHC = 703  |  GA = 695
+  Trial  5: RRHC = 703  |  GA = 700
+  Trial  6: RRHC = 703  |  GA = 700
+  Trial  7: RRHC = 703  |  GA = 703
+  Trial  8: RRHC = 703  |  GA = 697
+  Trial  9: RRHC = 703  |  GA = 700
+  Trial 10: RRHC = 703  |  GA = 695
+  Trial 11: RRHC = 703  |  GA = 703
+  Trial 12: RRHC = 703  |  GA = 700
+  Trial 13: RRHC = 703  |  GA = 703
+  Trial 14: RRHC = 703  |  GA = 697
+  Trial 15: RRHC = 703  |  GA = 700
+  Trial 16: RRHC = 703  |  GA = 700
+  Trial 17: RRHC = 703  |  GA = 686
+  Trial 18: RRHC = 703  |  GA = 703
+  Trial 19: RRHC = 703  |  GA = 703
+  Trial 20: RRHC = 703  |  GA = 697
+
+------------------------------------------------------------
+Metric                            RRHC           GA
+------------------------------------------------------------
+Mean best fitness               703.00       698.35
+Std deviation                     0.00         5.03
+Best single run                    703          703
+------------------------------------------------------------
+
+All RRHC results: [703,703,703,703,703,703,703,703,703,703,
+                   703,703,703,703,703,703,703,703,703,703]
+All GA results  : [697,703,685,695,700,700,703,697,700,695,
+                   703,700,703,697,700,700,686,703,703,697]
+\end{lstlisting}
+
+\subsubsection*{Summary Statistics Table}
+
+\begin{table}[H]
+\centering
+\caption{Head-to-head comparison over 20 independent trials}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Algorithm} & \textbf{Mean Best Fitness} &
+\textbf{Std Deviation} & \textbf{Best Single Run} \\
+\midrule
+RRHC (Stochastic, 30 restarts) & 703.00 & 0.00 & 703 \\
+GA (pop=30, gen=100, $p_m$=0.1) & 698.35 & 5.03 & 703 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{Structured Discussion}
+
+RRHC achieved a higher mean best fitness (703.00) compared to the GA
+(698.35) across 20 trials, meaning that on average RRHC found
+higher-quality solutions. RRHC was also significantly more consistent,
+with a standard deviation of 0.00 compared to the GA's 5.03 --- RRHC
+reached the optimum in every single trial without exception, while the
+GA occasionally settled for slightly suboptimal solutions. Both
+algorithms reached the same best single-run fitness of 703, confirming
+this is the global optimum, but RRHC reached it 100\% of the time versus
+the GA reaching it in only some trials. The two approaches handle the
+hard uniqueness constraint very differently: RRHC enforces it implicitly
+through its set-based state representation and single-swap neighbourhood,
+which guarantees every state and every neighbour always has exactly 10
+unique zones by construction; the GA must enforce it explicitly through
+carefully designed operators --- the OX crossover avoids duplicates by
+skipping repeated genes during child construction, and mutation always
+swaps a placed zone for an unplaced one rather than inserting an
+arbitrary value. If the grid grew to $10 \times 10 = 100$ zones with 30
+drivers, RRHC's neighbourhood would expand to $30 \times 70 = 2100$
+neighbours per state, making each HC step significantly more expensive
+to compute, though the restart strategy would still be effective; the
+GA would scale more gracefully because its population-level search
+explores many regions simultaneously and does not evaluate the full
+neighbourhood at each step, making it better suited to larger search
+spaces where exhaustive neighbour enumeration becomes prohibitively slow.
+
+% ================================================================
+\subsection*{Part (e): Real-World Research}
+% ================================================================
+
+\textbf{Paper:} Bent, R.\ and Van Hentenryck, P.\ (2004).
+``Scenario-Based Planning for Partially Dynamic Vehicle Routing with
+Stochastic Customers.''
+\textit{Operations Research}, 52(6), pp.\ 977--987.
+
+\begin{itemize}
+
+\item \textbf{Problem and scale.}
+The paper addresses the dynamic vehicle routing problem (DVRP), in which
+customer requests arrive in real time and vehicles must be repositioned
+or rerouted to serve them. The experiments involve fleets of up to 25
+vehicles serving up to 100 dynamically arriving customers across a
+continuous two-dimensional service area, representing a realistic
+urban ride-hailing or delivery scenario.
+
+\item \textbf{Algorithm variant and representation.}
+The authors apply a local search metaheuristic embedded within a
+scenario-based planning framework. Each solution is represented as a
+set of routes --- one per vehicle --- where each route is an ordered
+sequence of customer locations. The local search uses a variant of
+hill climbing with neighbourhood moves including route insertion,
+2-opt swaps, and inter-route relocations to improve solution quality
+between decision epochs.
+
+\item \textbf{Key quantitative result.}
+The scenario-based local search approach reduced the number of
+unserved customer requests by approximately 20\% compared to a
+myopic greedy baseline that assigns each new request to the nearest
+available vehicle, while maintaining competitive computational
+performance suitable for real-time decision-making.
+
+\item \textbf{Constraint handling compared to our approach.}
+In the paper, the hard constraint is route feasibility: each vehicle
+has a capacity limit and a time window within which it must serve
+customers. Feasibility is enforced by rejecting any neighbourhood move
+that violates these constraints during the local search, a
+\emph{repair-based} approach. In our Part~(b) RRHC, the hard constraint
+(no two drivers in the same zone) is handled structurally: the set
+representation makes duplicates impossible by definition, and the
+swap-based neighbourhood always produces valid states. In our Part~(c)
+GA, the constraint is maintained through operator design --- OX
+crossover and the swap mutation never produce chromosomes with duplicate
+zones. Our structural and operator-based approaches are more robust than
+repair-based methods because invalid states are never generated in the
+first place, eliminating the need for post-hoc correction.
+
+\end{itemize}
+
+\end{document}

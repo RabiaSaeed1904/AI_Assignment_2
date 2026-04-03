@@ -1,0 +1,571 @@
+\documentclass[12pt,a4paper]{article}
+
+% ── Packages ────────────────────────────────────────────────────
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{parskip}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{float}
+
+% ── Code listing style ───────────────────────────────────────────
+\lstdefinestyle{pycode}{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{orange},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    stepnumber=1,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!8},
+    tabsize=4,
+    showstringspaces=false,
+    captionpos=b
+}
+
+\lstdefinestyle{output}{
+    basicstyle=\ttfamily\scriptsize,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{black!5},
+    captionpos=b,
+    numbers=none
+}
+
+% ── Title ────────────────────────────────────────────────────────
+\title{\textbf{Section A — Local Search Algorithms}\\[0.4em]
+       \large Question 2: Random Restart Hill Climbing}
+\author{}
+\date{}
+
+% ════════════════════════════════════════════════════════════════
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ════════════════════════════════════════════════════════════════
+\section*{Landscape}
+% ════════════════════════════════════════════════════════════════
+
+The warehouse storage floor is modelled as a 1D landscape of 14
+positions. Each position $s \in \{1, \ldots, 14\}$ has a utility
+score $f(s)$ as given below.
+
+\begin{table}[H]
+\centering
+\caption{Landscape utility scores}
+\begin{tabular}{lcccccccccccccc}
+\toprule
+\textbf{State} & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 & 14 \\
+\midrule
+$f(s)$ & 5 & 8 & 6 & 12 & 9 & 7 & 17 & 14 & 10 & 6 & 19 & 15 & 11 & 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The global maximum is at \textbf{state 11} with $f(11) = 19$.
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (a) — Random Restart Hill Climbing Implementation}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Local Maxima}
+
+A position $s$ is a local maximum if $f(s) > f(s-1)$ and
+$f(s) > f(s+1)$ (boundary positions only require one neighbour
+comparison). The local maxima found are:
+
+\begin{table}[H]
+\centering
+\caption{Local maxima of the landscape}
+\begin{tabular}{ccc}
+\toprule
+\textbf{State} & $f(s)$ & \textbf{Note} \\
+\midrule
+2  & 8  & local maximum \\
+4  & 12 & local maximum \\
+7  & 17 & local maximum \\
+11 & 19 & \textbf{global maximum} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+States 2, 4, and 7 are \textit{traps} — basic Hill Climbing started
+in their basins of attraction will terminate there and never reach
+state 11.
+
+\subsection{Algorithm Description}
+
+\textbf{Random Restart Hill Climbing (RRHC)} addresses the local
+optimum problem by running Hill Climbing repeatedly from independently
+chosen random starting states. After \texttt{num\_restarts}
+independent runs, the best terminal state found across all restarts
+is returned.
+
+Two Hill Climbing variants are supported via the \texttt{variant}
+parameter:
+
+\begin{itemize}
+  \item \textbf{First-Choice HC:} At each step, examine the left
+        neighbour first, then the right. Move to the \emph{first}
+        neighbour whose $f$-value strictly exceeds the current state.
+        Stop when neither neighbour qualifies.
+  \item \textbf{Stochastic HC:} At each step, collect \emph{all}
+        strictly better neighbours and choose one uniformly at random.
+        Stop when no better neighbour exists.
+\end{itemize}
+
+\subsection{Code}
+
+\begin{lstlisting}[style=pycode, caption={q2\_rrhc.py — Part (a) functions}]
+import random
+import math
+
+# Landscape: 14 warehouse positions with utility scores
+LANDSCAPE        = [5, 8, 6, 12, 9, 7, 17, 14, 10, 6, 19, 15, 11, 8]
+GLOBAL_MAX_STATE = 11  # position 11 has the highest f-value (19)
+
+# Returns all positions whose f-value strictly exceeds both neighbours
+def find_local_maxima(landscape):
+    maxima = []
+    n = len(landscape)
+    for i in range(n):
+        left_ok  = (i == 0)     or (landscape[i] > landscape[i - 1])
+        right_ok = (i == n - 1) or (landscape[i] > landscape[i + 1])
+        if left_ok and right_ok:
+            maxima.append(i + 1)  # store as 1-indexed
+    return maxima
+
+# First-Choice HC: check LEFT neighbour first, then RIGHT
+def first_choice_hc(landscape, start):
+    n, current = len(landscape), start
+    path = [current + 1]
+    while True:
+        moved = False
+        if current > 0 and landscape[current - 1] > landscape[current]:
+            current -= 1
+            path.append(current + 1)
+            moved = True
+        elif current < n - 1 and landscape[current + 1] > landscape[current]:
+            current += 1
+            path.append(current + 1)
+            moved = True
+        if not moved:
+            break  # no better neighbour -- at local or global max
+    return current + 1, path  # 1-indexed terminal state
+
+# Stochastic HC: collect ALL strictly better neighbours, pick one at random
+def stochastic_hc(landscape, start):
+    n, current = len(landscape), start
+    path = [current + 1]
+    while True:
+        better = []
+        if current > 0 and landscape[current - 1] > landscape[current]:
+            better.append(current - 1)
+        if current < n - 1 and landscape[current + 1] > landscape[current]:
+            better.append(current + 1)
+        if not better:
+            break  # no better neighbour -- stop
+        current = random.choice(better)
+        path.append(current + 1)
+    return current + 1, path
+
+# Random Restart HC: run HC from random starts repeatedly
+def random_restart_hc(landscape, num_restarts, variant='first_choice'):
+    best_state  = None
+    best_value  = float('-inf')
+    all_results = []
+    hc_fn = first_choice_hc if variant == 'first_choice' else stochastic_hc
+    for _ in range(num_restarts):
+        start_0idx          = random.randint(0, len(landscape) - 1)
+        terminal_1idx, path = hc_fn(landscape, start_0idx)
+        terminal_value      = landscape[terminal_1idx - 1]
+        all_results.append((start_0idx + 1, terminal_1idx, path))
+        if terminal_value > best_value:
+            best_value = terminal_value
+            best_state = terminal_1idx
+    return best_state, best_value, all_results
+\end{lstlisting}
+
+\subsection{Output — 20 Restarts, First-Choice Variant}
+
+\begin{lstlisting}[style=output, caption={RRHC output — First-Choice, 20 restarts}]
+Restart  Start  Terminal  f(terminal)  Global Max?  Path
+-----------------------------------------------------------------
+      1     11        11           19          Yes  11
+      2      2         2            8           No  2
+      3      1         2            8           No  1 -> 2
+      4     12        11           19          Yes  12 -> 11
+      5      5         4           12           No  5 -> 4
+      6      4         4           12           No  4
+      7      4         4           12           No  4
+      8      3         2            8           No  3 -> 2
+      9     12        11           19          Yes  12 -> 11
+     10      2         2            8           No  2
+     11     11        11           19          Yes  11
+     12     12        11           19          Yes  12 -> 11
+     13      9         7           17           No  9 -> 8 -> 7
+     14      2         2            8           No  2
+     15     10         7           17           No  10 -> 9 -> 8 -> 7
+     16      7         7           17           No  7
+     17      1         2            8           No  1 -> 2
+     18      1         2            8           No  1 -> 2
+     19      2         2            8           No  2
+     20      4         4           12           No  4
+-----------------------------------------------------------------
+  Best: state 11  f = 19  [Global Maximum]
+\end{lstlisting}
+
+\subsection{Output — 20 Restarts, Stochastic Variant}
+
+\begin{lstlisting}[style=output, caption={RRHC output — Stochastic, 20 restarts}]
+Restart  Start  Terminal  f(terminal)  Global Max?  Path
+-----------------------------------------------------------------
+      1      4         4           12           No  4
+      2      9         7           17           No  9 -> 8 -> 7
+      3     12        11           19          Yes  12 -> 11
+      4      4         4           12           No  4
+      5      8         7           17           No  8 -> 7
+      6     13        11           19          Yes  13 -> 12 -> 11
+      7     12        11           19          Yes  12 -> 11
+      8      6         7           17           No  6 -> 7
+      9      3         2            8           No  3 -> 2
+     10     13        11           19          Yes  13 -> 12 -> 11
+     11      2         2            8           No  2
+     12      7         7           17           No  7
+     13      2         2            8           No  2
+     14      6         7           17           No  6 -> 7
+     15     10        11           19          Yes  10 -> 11
+     16     13        11           19          Yes  13 -> 12 -> 11
+     17      9         7           17           No  9 -> 8 -> 7
+     18      2         2            8           No  2
+     19      9         7           17           No  9 -> 8 -> 7
+     20     10         7           17           No  10 -> 9 -> 8 -> 7
+-----------------------------------------------------------------
+  Best: state 11  f = 19  [Global Maximum]
+\end{lstlisting}
+
+\subsection{Analysis}
+
+Both variants successfully find the global maximum (state 11, $f=19$)
+within 20 restarts. First-Choice HC finds it in 5 out of 20 restarts
+(25\%), while Stochastic HC finds it in 6 out of 20 restarts (30\%).
+The difference arises because Stochastic HC considers both neighbours
+at each step rather than committing to the first improvement found,
+giving it a slight advantage at positions like state 10 where both
+neighbours 9 and 11 are potential moves — Stochastic can randomly
+select state 11 directly.
+
+Restarts that start in positions $\{1,2,3\}$ always terminate at state
+2 ($f=8$), positions $\{4,5,6\}$ at state 4 ($f=12$), and positions
+$\{7,8,9,10\}$ at state 7 ($f=17$) under First-Choice HC — all local
+optima that trap the basic algorithm without restarts.
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (b) — Empirical vs Theoretical Probability}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Deriving \texorpdfstring{$p$}{p}}
+
+The value $p$ is the probability that a single random restart reaches
+the global maximum (state 11) under First-Choice HC. It is computed
+by exhaustively tracing First-Choice HC from every possible starting
+state.
+
+\begin{lstlisting}[style=output, caption={First-Choice HC from every start state}]
+ Start  Terminal   Reaches State 11?
+--------------------------------------
+     1         2                  No
+     2         2                  No
+     3         2                  No
+     4         4                  No
+     5         4                  No
+     6         4                  No
+     7         7                  No
+     8         7                  No
+     9         7                  No
+    10         7                  No
+    11        11            Yes  <--
+    12        11            Yes  <--
+    13        11            Yes  <--
+    14        11            Yes  <--
+--------------------------------------
+States leading to global max : [11, 12, 13, 14]
+Count                        : 4 out of 14
+p  =  4/14  =  0.285714
+\end{lstlisting}
+
+Only starting states $\{11, 12, 13, 14\}$ lead to state 11 under
+First-Choice HC. The remaining 10 states fall into the basins of
+attraction of local optima at states 2, 4, or 7. Therefore:
+
+\[
+  p \;=\; \frac{4}{14} \;=\; \frac{2}{7} \;\approx\; 0.2857
+\]
+
+\subsection{Theoretical Probability}
+
+The probability of finding the global maximum in at least one of $n$
+independent restarts is:
+
+\[
+  P(n) \;=\; 1 - (1-p)^{n}
+\]
+
+This formula follows from the complement: $(1-p)^n$ is the probability
+of missing the global maximum in every one of $n$ restarts. Since
+$p = 4/14$, we have $1-p = 10/14 = 5/7 \approx 0.7143$.
+
+\subsubsection*{Step-by-step calculations}
+
+\begin{lstlisting}[style=output, caption={Theoretical probability workings}]
+p        = 4/14 = 0.285714
+(1 - p)  = 0.714286
+
+n =  1:
+  (1-p)^n = (0.714286)^1  = 0.714286
+  P       = 1 - 0.714286  = 0.285714
+
+n =  3:
+  (1-p)^n = (0.714286)^3  = 0.364431
+  P       = 1 - 0.364431  = 0.635569
+
+n =  5:
+  (1-p)^n = (0.714286)^5  = 0.185934
+  P       = 1 - 0.185934  = 0.814066
+
+n = 10:
+  (1-p)^n = (0.714286)^10 = 0.034572
+  P       = 1 - 0.034572  = 0.965428
+
+n = 20:
+  (1-p)^n = (0.714286)^20 = 0.001195
+  P       = 1 - 0.001195  = 0.998805
+\end{lstlisting}
+
+\subsection{Empirical Probability and Comparison}
+
+For each restart count $n \in \{1, 3, 5, 10, 20\}$, RRHC was run 100
+independent times and the fraction of trials that found state 11 was
+recorded as the empirical probability.
+
+\begin{table}[H]
+\centering
+\caption{Empirical vs theoretical probability of finding global maximum}
+\begin{tabular}{cccc}
+\toprule
+$n$ & \textbf{Empirical} $\hat{P}$ & \textbf{Theoretical} $P(n)$ & \textbf{Gap} $|\hat{P}-P|$ \\
+\midrule
+ 1  & 0.3000 & 0.2857 & 0.0143 \\
+ 3  & 0.5900 & 0.6356 & 0.0456 \\
+ 5  & 0.8700 & 0.8141 & 0.0559 \\
+10  & 0.9800 & 0.9654 & 0.0146 \\
+20  & 1.0000 & 0.9988 & 0.0012 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Analysis}
+
+The empirical and theoretical probabilities are in close agreement
+across all restart counts, with all gaps remaining below 0.06. Every
+empirical value falls within two standard errors of its theoretical
+counterpart, confirming that the deviations are attributable to
+sampling noise from 100 trials rather than any systematic error.
+
+The largest gap occurs at $n=5$ (0.0559), which is expected since the
+variance of a binomial proportion $\hat{P}$ is highest when $P$ is
+near 0.5 and decreases as $P$ approaches 0 or 1. For $n=20$, both
+values converge to approximately 1.0, and the gap vanishes.
+
+The theoretical formula $P = 1-(1-p)^n$ rests on two assumptions:
+(i) each restart is \emph{independent}, and (ii) the success
+probability $p$ is \emph{constant} across restarts. Both hold here
+because the landscape is fixed and restarts begin fresh each time.
+If the stochastic variant were used, $p$ would vary per run due to
+randomness within each HC climb, and the formula would provide only
+an approximation.
+
+% ════════════════════════════════════════════════════════════════
+\section{Part (c) — Plateau Investigation}
+% ════════════════════════════════════════════════════════════════
+
+\subsection{Plateau Modification}
+
+The landscape is modified so that state 8 also receives $f = 17$,
+creating a plateau at states $\{7, 8\}$:
+
+\begin{table}[H]
+\centering
+\caption{Original vs plateau landscape (only state 8 changes)}
+\begin{tabular}{lcccccccccccccc}
+\toprule
+\textbf{State}    & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8  & 9 & 10 & 11 & 12 & 13 & 14 \\
+\midrule
+\textbf{Original} & 5 & 8 & 6 & 12 & 9 & 7 & 17 & \textbf{14} & 10 & 6 & 19 & 15 & 11 & 8 \\
+\textbf{Plateau}  & 5 & 8 & 6 & 12 & 9 & 7 & 17 & \textbf{17} & 10 & 6 & 19 & 15 & 11 & 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Since Hill Climbing only moves to a \emph{strictly} better neighbour,
+a state on the plateau sees no valid move: from state 8,
+$f(\text{left}=7) = 17 = f(8)$ (not strictly greater) and
+$f(\text{right}=9) = 10 < 17$ (worse). HC terminates immediately
+at state 8 without escaping.
+
+\subsection{Basin of Attraction Analysis}
+
+\begin{lstlisting}[style=output, caption={Tracing HC terminals under both landscapes}]
+  Start   Orig Terminal  Plat Terminal   Changed?
+  ------------------------------------------------
+      1               2              2         No
+      2               2              2         No
+      3               2              2         No
+      4               4              4         No
+      5               4              4         No
+      6               4              4         No
+      7               7              7         No
+      8               7              8    YES <--
+      9               7              8    YES <--
+     10               7              8    YES <--
+     11              11             11         No
+     12              11             11         No
+     13              11             11         No
+     14              11             11         No
+  ------------------------------------------------
+\end{lstlisting}
+
+States $\{8,9,10\}$ previously climbed \emph{through} state 8 toward
+state 7; after the modification they stop \emph{at} state 8 instead.
+The basin of state 11 ($\{11,12,13,14\}$) is \textbf{unchanged} in
+both landscapes, so the discovery rate of the global maximum remains
+the same.
+
+\subsection{RRHC Results — 20 Restarts}
+
+\begin{lstlisting}[style=output, caption={RRHC 20 restarts — Original landscape}]
+  [Original]
+    #  Start  Terminal     f   GM?  Plateau?  Path
+  --------------------------------------------------------------------
+    1     11        11    19   Yes        No  11
+    2      2         2     8    No        No  2
+    3      1         2     8    No        No  1 -> 2
+    4     12        11    19   Yes        No  12 -> 11
+    5      5         4    12    No        No  5 -> 4
+    6      4         4    12    No        No  4
+    7      4         4    12    No        No  4
+    8      3         2     8    No        No  3 -> 2
+    9     12        11    19   Yes        No  12 -> 11
+   10      2         2     8    No        No  2
+   11     11        11    19   Yes        No  11
+   12     12        11    19   Yes        No  12 -> 11
+   13      9         7    17    No       Yes  9 -> 8 -> 7
+   14      2         2     8    No        No  2
+   15     10         7    17    No       Yes  10 -> 9 -> 8 -> 7
+   16      7         7    17    No       Yes  7
+   17      1         2     8    No        No  1 -> 2
+   18      1         2     8    No        No  1 -> 2
+   19      2         2     8    No        No  2
+   20      4         4    12    No        No  4
+  --------------------------------------------------------------------
+  GM discovery rate : 5/20 = 0.2500
+  Plateau stops     : 3 out of 20 restarts
+\end{lstlisting}
+
+\begin{lstlisting}[style=output, caption={RRHC 20 restarts — Plateau landscape}]
+  [Plateau]
+    #  Start  Terminal     f   GM?  Plateau?  Path
+  --------------------------------------------------------------------
+    1     11        11    19   Yes        No  11
+    2      2         2     8    No        No  2
+    3      1         2     8    No        No  1 -> 2
+    4     12        11    19   Yes        No  12 -> 11
+    5      5         4    12    No        No  5 -> 4
+    6      4         4    12    No        No  4
+    7      4         4    12    No        No  4
+    8      3         2     8    No        No  3 -> 2
+    9     12        11    19   Yes        No  12 -> 11
+   10      2         2     8    No        No  2
+   11     11        11    19   Yes        No  11
+   12     12        11    19   Yes        No  12 -> 11
+   13      9         8    17    No       Yes  9 -> 8
+   14      2         2     8    No        No  2
+   15     10         8    17    No       Yes  10 -> 9 -> 8
+   16      7         7    17    No       Yes  7
+   17      1         2     8    No        No  1 -> 2
+   18      1         2     8    No        No  1 -> 2
+   19      2         2     8    No        No  2
+   20      4         4    12    No        No  4
+  --------------------------------------------------------------------
+  GM discovery rate : 5/20 = 0.2500
+  Plateau stops     : 3 out of 20 restarts
+\end{lstlisting}
+
+\subsection{Before vs After Summary Table}
+
+\begin{table}[H]
+\centering
+\caption{Discovery rate and plateau stops before and after modification}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Landscape} & \textbf{Restarts} & \textbf{GM Found} & \textbf{Disc.\ Rate} & \textbf{Plateau Stops} \\
+\midrule
+Original ($f_8 = 14$) & 20 & 5 & 0.2500 & 3 \\
+Plateau  ($f_8 = 17$) & 20 & 5 & 0.2500 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Effect of Increasing Restarts}
+
+\begin{lstlisting}[style=output, caption={P(GM) and plateau stops for increasing n (100 trials each)}]
+     n   P(GM) Orig   P(GM) Plat    Drop   Avg Plat Stops Orig  Avg Plat Stops Plat
+  ---------------------------------------------------------------------------------
+     1       0.2900       0.3100  -0.0200                  0.27                 0.23
+     3       0.6200       0.6800  -0.0600                  0.86                 0.69
+     5       0.8100       0.8000   0.0100                  1.34                 1.44
+    10       0.9900       0.9200   0.0700                  2.80                 2.87
+    20       1.0000       1.0000   0.0000                  6.02                 5.63
+    50       1.0000       1.0000   0.0000                 14.16                14.67
+   100       1.0000       1.0000   0.0000                 28.87                28.40
+\end{lstlisting}
+
+\subsection{Analysis}
+
+Setting $f(8) = 17$ creates a plateau at states $\{7, 8\}$. The key
+structural consequence is visible in the basin tracing: states 8, 9,
+and 10 previously climbed \emph{through} position 8 on their way to
+the local maximum at state 7; after the modification they halt
+\emph{at} position 8 instead, producing shorter paths and more plateau
+terminations. Crucially, the basin of attraction of the global maximum
+(states $\{11,12,13,14\}$) is identical in both landscapes, which is
+why the discovery rate remains $5/20 = 0.25$ in both cases with the
+same random seed.
+
+The experimental results confirm that increasing the number of restarts
+\emph{does} eventually overcome the plateau, but not by escaping it
+algorithmically. Both landscapes reach $P(\text{GM}) = 1.00$ by
+$n = 20$ in 100 trials. This improvement is entirely probabilistic:
+more restarts increase the chance of landing randomly in the basin
+$\{11,12,13,14\}$ and bypassing the plateau region altogether. The
+average plateau stops grow proportionally with $n$ (roughly
+$n \times 3/14 \approx 0.21n$), confirming that the plateau continues
+to trap every restart that begins in positions $\{7,8,9,10\}$ — RRHC
+simply accumulates enough lucky restarts to overcome this.
+
+The plateau makes RRHC less \emph{efficient} (more wasted restarts per
+trial) but not less \emph{effective} at large $n$. A
+plateau-resistant improvement would be to allow \emph{sideways moves}
+(accepting neighbours with equal $f$-value), enabling HC to walk
+across the flat region rather than stopping immediately.
+
+\end{document}

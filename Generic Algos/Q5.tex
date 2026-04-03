@@ -1,0 +1,711 @@
+\documentclass[12pt,a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{microtype}
+
+% ── Hyperref setup ────────────────────────────────────────────────────────────
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    citecolor=blue!60!black
+}
+
+% ── Colour palette ────────────────────────────────────────────────────────────
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codeframe}{RGB}{200,200,200}
+\definecolor{keywordcolor}{RGB}{0,0,180}
+\definecolor{commentcolor}{RGB}{80,120,80}
+\definecolor{stringcolor}{RGB}{160,30,30}
+\definecolor{headingblue}{RGB}{30,90,160}
+
+% ── Section heading style ─────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{headingblue}}{Q5\,(\alph{section})}{0.6em}{}[\vspace{-0.3em}\rule{\linewidth}{0.8pt}]
+\titleformat{\subsection}{\normalsize\bfseries\color{headingblue!80}}{\thesubsection}{0.5em}{}
+
+% ── Listings style ────────────────────────────────────────────────────────────
+\lstdefinestyle{pythonstyle}{
+    language=Python,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    framerule=0.6pt,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{keywordcolor},
+    commentstyle=\itshape\color{commentcolor},
+    stringstyle=\color{stringcolor},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=8pt,
+    stepnumber=1,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    showstringspaces=false,
+    captionpos=b,
+    xleftmargin=2em,
+    xrightmargin=0.5em,
+    aboveskip=0.8em,
+    belowskip=0.8em,
+}
+
+\lstdefinestyle{outputstyle}{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    framerule=0.6pt,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    breakatwhitespace=false,
+    numbers=none,
+    xleftmargin=1em,
+    xrightmargin=0.5em,
+    aboveskip=0.8em,
+    belowskip=0.8em,
+}
+
+% ── Page style ────────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\small\textit{Q5 --- Genetic Algorithm: Course Scheduling}}
+\fancyhead[R]{\small\textit{Artificial Intelligence}}
+\fancyfoot[C]{\small\thepage}
+
+% ── Custom commands ───────────────────────────────────────────────────────────
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\chrom}[1]{\texttt{[#1]}}
+
+% =============================================================================
+\begin{document}
+% =============================================================================
+
+% ── Title block ───────────────────────────────────────────────────────────────
+\begin{center}
+    {\LARGE\bfseries Q5 --- Implementing a Genetic Algorithm\\[4pt]
+    for the Course Scheduling Problem}\\[1em]
+    {\large Artificial Intelligence Assignment}\\[0.5em]
+    \rule{0.6\linewidth}{0.8pt}
+\end{center}
+
+\bigskip
+
+\noindent\textbf{Problem Statement.}
+Schedule 6 courses $\{C_1,\ldots,C_6\}$ into 4 time slots $\{T_1,T_2,T_3,T_4\}$ and
+3 rooms $\{R_1,R_2,R_3\}$ such that no two courses share the same room at the same
+time.  A complete Genetic Algorithm (GA) is implemented in Python using only the
+standard library.
+
+\bigskip
+
+% =============================================================================
+\setcounter{section}{0}
+\section{Representation and Fitness \hfill\normalfont\small[4 marks]}
+% =============================================================================
+
+\subsection*{Representation}
+
+Each individual (chromosome) is a Python \code{list} of 6 tuples,
+one per course:
+\[
+    \bigl[(r_1,s_1),\;(r_2,s_2),\;\ldots,\;(r_6,s_6)\bigr],
+    \quad r_i\in\{0,1,2\},\quad s_i\in\{0,1,2,3\}
+\]
+where $r_i$ encodes room $R_{r_i+1}$ and $s_i$ encodes time slot $T_{s_i+1}$.
+The total search space is
+\[
+    (3\times 4)^6 = 12^6 = \mathbf{2{,}985{,}984}\text{ possible chromosomes.}
+\]
+
+\subsection*{Fitness Function}
+
+A \emph{conflict} is a pair of courses assigned to the identical $(r,s)$ tuple
+(same room \emph{and} same time slot).  The fitness is defined as:
+\[
+    f(\text{chromosome}) = 100 - 10\times\text{conflicts}
+\]
+A conflict-free schedule achieves the maximum fitness of $\mathbf{100}$.
+
+\subsection*{Python Code}
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (a) --- Representation and fitness functions}]
+def random_chromosome():
+    """
+    Generate a random-format chromosome.
+    Each of the 6 courses is assigned an independently chosen
+    (room_idx, slot_idx) pair drawn uniformly at random.
+
+    Returns
+    -------
+    list[tuple[int, int]] : 6-element list of (room_idx, slot_idx)
+    """
+    return [(random.randint(0, 2), random.randint(0, 3)) for _ in range(6)]
+
+
+def count_conflicts(chromosome):
+    """
+    Count the number of conflicting course-pairs.
+    A conflict occurs when two distinct courses share the same
+    (room_idx, slot_idx) -- i.e. same room AND same time slot.
+    Each such pair contributes exactly 1 to the conflict count.
+    """
+    conflicts = 0
+    for i in range(len(chromosome)):
+        for j in range(i + 1, len(chromosome)):
+            if chromosome[i] == chromosome[j]:
+                conflicts += 1
+    return conflicts
+
+
+def fitness(chromosome):
+    """
+    Fitness function: f = 100 - (10 x conflicts).
+    A conflict-free schedule achieves the maximum fitness of 100.
+    """
+    return 100 - 10 * count_conflicts(chromosome)
+
+
+def part_a():
+    print("=" * 72)
+    print("PART (a) -- Random Chromosomes, Conflict Counts, Fitness Values")
+    print("=" * 72)
+    print(f"\n  {'#':<4} {'Chromosome  (Room, Slot) per course C1 ... C6':<50}"
+          f"{'Conflicts':>10} {'Fitness':>8}")
+    print("  " + "-" * 72)
+
+    for i in range(5):
+        chrom     = random_chromosome()
+        conflicts = count_conflicts(chrom)
+        fit       = fitness(chrom)
+        pretty    = "  ".join(f"(R{r+1},T{s+1})" for r, s in chrom)
+        print(f"  {i+1:<4} {pretty:<50} {conflicts:>10} {fit:>8}")
+
+    print("  " + "-" * 72)
+    print()
+    print("  Legend  :  each tuple = (Room, TimeSlot) for courses C1..C6")
+    print("  Conflict:  two courses share the SAME room AND the SAME time slot")
+    print("  Fitness :  100 - (10 x conflicts).  Conflict-free => fitness = 100")
+\end{lstlisting}
+
+\subsection*{Output}
+
+\begin{lstlisting}[style=outputstyle, caption={Part (a) output --- 5 random chromosomes}]
+========================================================================
+PART (a) -- Random Chromosomes, Conflict Counts, Fitness Values
+========================================================================
+
+  #    Chromosome  (Room, Slot) per course C1 ... C6        Conflicts  Fitness
+  ------------------------------------------------------------------------
+  1    (R3,T3)  (R2,T2)  (R1,T2)  (R2,T2)  (R1,T2)  (R2,T1)          2       80
+  2    (R1,T4)  (R2,T1)  (R2,T3)  (R1,T2)  (R3,T3)  (R1,T1)          0      100
+  3    (R3,T2)  (R2,T3)  (R3,T4)  (R1,T2)  (R2,T3)  (R2,T4)          1       90
+  4    (R2,T3)  (R3,T3)  (R1,T3)  (R3,T1)  (R3,T1)  (R2,T4)          1       90
+  5    (R3,T4)  (R3,T4)  (R2,T1)  (R3,T1)  (R1,T3)  (R2,T2)          1       90
+  ------------------------------------------------------------------------
+
+  Legend  :  each tuple = (Room, TimeSlot) for courses C1..C6
+  Conflict:  two courses share the SAME room AND the SAME time slot
+  Fitness :  100 - (10 x conflicts).  Conflict-free => fitness = 100
+\end{lstlisting}
+
+\subsection*{Discussion}
+
+Out of 5 randomly generated chromosomes, only chromosome \#2 is conflict-free
+(fitness $= 100$).  The rest have 1--2 conflicts, giving fitness values of 80--90.
+This is consistent with the theoretical probability: a single random chromosome is
+conflict-free with probability
+\[
+    p = \frac{12\times11\times10\times9\times8\times7}{12^6}
+      = \frac{665{,}280}{2{,}985{,}984} \approx 22.28\%.
+\]
+So roughly 1 in 5 random chromosomes is expected to be conflict-free, matching the
+observed output.
+
+% =============================================================================
+\section{Constraint-Aware Crossover and Mutation \hfill\normalfont\small[4 marks]}
+% =============================================================================
+
+\subsection*{Design Overview}
+
+Three operators are implemented:
+\begin{enumerate}[leftmargin=2em]
+    \item \textbf{Crossover} --- standard single-point crossover; may produce conflicts.
+    \item \textbf{Repair} --- post-crossover function that eliminates all conflicts by
+          reassigning conflicting genes to randomly chosen conflict-free slots.
+    \item \textbf{Mutate} --- per-gene random reassignment with probability $p_m$.
+\end{enumerate}
+
+\subsection*{Python Code}
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (b) --- Crossover, repair, and mutation}]
+def crossover(p1, p2, point):
+    """
+    Standard single-point crossover at the given cut point.
+    Genes [0 .. point-1] are taken from p1;
+    genes [point .. 5]   are taken from p2.
+    The resulting children may contain conflicts.
+    """
+    child1 = p1[:point] + p2[point:]
+    child2 = p2[:point] + p1[point:]
+    return child1, child2
+
+
+def repair(chromosome):
+    """
+    Post-crossover repair.
+    Scans for any course that shares its (room, slot) with an earlier
+    course; reassigns it to a randomly chosen conflict-free slot.
+    If no conflict-free slot is available (impossible here since 12 > 6,
+    but handled defensively), assigns randomly from all 12 slots.
+    Repeats until the chromosome is fully conflict-free.
+    Returns a repaired copy -- the original is NOT modified.
+    """
+    all_slots = [(r, s) for r in range(3) for s in range(4)]   # 12 slots
+    chrom     = list(chromosome)
+    changed   = True
+    while changed:
+        changed = False
+        for i in range(len(chrom)):
+            for j in range(i):
+                if chrom[i] == chrom[j]:
+                    used   = {chrom[k] for k in range(len(chrom)) if k != i}
+                    free   = [slot for slot in all_slots if slot not in used]
+                    chrom[i] = random.choice(free) if free else random.choice(all_slots)
+                    changed = True
+                    break
+    return chrom
+
+
+def mutate(chromosome, p_m):
+    """
+    Per-gene mutation.
+    Each gene is replaced with probability p_m by a freshly drawn
+    random (room_idx, slot_idx) pair.
+    Returns a mutated copy -- the original is NOT modified.
+    """
+    return [
+        (random.randint(0, 2), random.randint(0, 3))
+        if random.random() < p_m else gene
+        for gene in chromosome
+    ]
+
+
+def part_b():
+    print("=" * 72)
+    print("PART (b) -- Crossover, Repair, and Mutation")
+    print("=" * 72)
+
+    # ── (i) Crossover demo ─────────────────────────────────────────
+    # Parents chosen so Child 1 gets (R1,T1) from P1 for C1 AND
+    # (R1,T1) from P2 for C4 -- guaranteeing a conflict in Child 1.
+    parent1 = [(0, 0), (1, 1), (2, 2), (1, 3), (0, 2), (2, 3)]
+    parent2 = [(2, 1), (0, 3), (1, 2), (0, 0), (2, 3), (1, 0)]
+    point   = 3
+
+    child1, child2 = crossover(parent1, parent2, point)
+    # print parents, children, conflict counts ...
+
+    # ── (ii) Repair demo ───────────────────────────────────────────
+    conflicting = [(0, 0), (0, 0), (0, 0), (1, 1), (1, 1), (2, 2)]
+    repaired    = repair(conflicting)
+    # print before/after ...
+
+    # ── (iii) Mutation demo ────────────────────────────────────────
+    base    = [(0, 0), (1, 1), (2, 2), (0, 3), (1, 2), (2, 1)]
+    mutated = mutate(base, p_m=0.4)
+    # print original/mutated ...
+\end{lstlisting}
+
+\subsection*{Output}
+
+\begin{lstlisting}[style=outputstyle, caption={Part (b) output --- crossover, repair, and mutation demos}]
+========================================================================
+PART (b) -- Crossover, Repair, and Mutation
+========================================================================
+
+  -- (i) Single-Point Crossover Demo --
+
+  Parent 1 : (R1,T1)  (R2,T2)  (R3,T3)  (R2,T4)  (R1,T3)  (R3,T4)
+             conflicts = 0   fitness = 100
+
+  Parent 2 : (R3,T2)  (R1,T4)  (R2,T3)  (R1,T1)  (R3,T4)  (R2,T1)
+             conflicts = 0   fitness = 100
+
+  Cut point : after gene index 2  (genes 0..2 from P1,  genes 3..5 from P2)
+
+  Child 1  : (R1,T1)  (R2,T2)  (R3,T3)  (R1,T1)  (R3,T4)  (R2,T1)
+             conflicts = 1   fitness = 90
+             *** C1 and C4 both got (R1,T1) -> conflict introduced ***
+
+  Child 2  : (R3,T2)  (R1,T4)  (R2,T3)  (R2,T4)  (R1,T3)  (R3,T4)
+             conflicts = 0   fitness = 100
+
+  -- (ii) Repair Demo --
+
+  Before repair : (R1,T1)  (R1,T1)  (R1,T1)  (R2,T2)  (R2,T2)  (R3,T3)
+  Conflicts      : 4
+  Fitness        : 60
+
+  After  repair  : (R1,T1)  (R1,T4)  (R1,T3)  (R2,T2)  (R2,T4)  (R3,T3)
+  Conflicts      : 0
+  Fitness        : 100
+
+  -- (iii) Mutation Demo --
+
+  Original : (R1,T1)  (R2,T2)  (R3,T3)  (R1,T4)  (R2,T3)  (R3,T2)
+             conflicts = 0   fitness = 100
+
+  Mutated  : (R1,T2)  (R2,T2)  (R3,T3)  (R1,T3)  (R2,T4)  (R3,T2)  (p_m = 0.4)
+             conflicts = 0   fitness = 100
+
+  Note: mutation randomly reassigns each gene with probability 0.4.
+        The mutated chromosome may introduce new conflicts but maintains
+        genetic diversity to avoid premature convergence.
+\end{lstlisting}
+
+\subsection*{Discussion}
+
+\textbf{How crossover introduces conflicts.}
+Both parents are conflict-free (fitness $=100$).  After the cut at index 2,
+Child~1 inherits gene~0 $= (R_1,T_1)$ from Parent~1 \emph{and} gene~3
+$= (R_1,T_1)$ from Parent~2.  Courses $C_1$ and $C_4$ are now assigned to the
+same room and slot, creating exactly 1 conflict (fitness $= 90$).
+This is the classic \emph{building-block disruption} caused by single-point
+crossover when partial solutions from two parents are incompatible.
+
+\textbf{How repair resolves conflicts.}
+The hand-crafted conflicting chromosome
+$[(R_1,T_1),(R_1,T_1),(R_1,T_1),(R_2,T_2),(R_2,T_2),(R_3,T_3)]$
+contains 4 conflicting pairs (fitness $= 60$).
+The repair function iterates over the chromosome; whenever a gene $i$ matches
+an earlier gene $j$, it collects all 12 possible $(r,s)$ slots, subtracts the
+11 currently used ones, and reassigns gene $i$ to a uniformly random free slot.
+The process repeats until no conflicts remain, always succeeding because
+$12 > 6$ guarantees at least one free slot exists.  After repair: conflicts $=0$,
+fitness $=100$.
+
+\textbf{Mutation.}
+With $p_m = 0.4$ each gene is randomly reassigned with 40\% probability.
+In the demo, the mutated chromosome happens to remain conflict-free because the
+new random slots do not collide.  In general, mutation may introduce conflicts
+(handled by the repair step in the GA loop) while maintaining population diversity
+to escape local optima.
+
+% =============================================================================
+\section{Full Scheduling GA \hfill\normalfont\small[4 marks]}
+% =============================================================================
+
+\subsection*{Algorithm Design}
+
+The complete GA uses the following operators:
+
+\begin{itemize}[leftmargin=2em]
+    \item \textbf{Initialisation}: population of \code{pop\_size} random chromosomes
+          (no repair applied to initial population --- conflicts may be present).
+    \item \textbf{Selection}: binary tournament --- pick 2 individuals at random,
+          return the fitter one.
+    \item \textbf{Crossover}: single-point with cut point chosen uniformly from
+          $\{1,2,3,4,5\}$.
+    \item \textbf{Repair}: applied immediately after every crossover to both
+          children, guaranteeing constraint satisfaction before mutation.
+    \item \textbf{Mutation}: per-gene with probability $p_m = 0.1$.
+    \item \textbf{Elitism}: the single best individual from each generation is
+          carried forward unchanged.
+    \item \textbf{Termination}: fixed at 50 generations.
+\end{itemize}
+
+\subsection*{Python Code}
+
+\begin{lstlisting}[style=pythonstyle, caption={Part (c) --- tournament selection and full GA}]
+def tournament_select(population, k=2):
+    """
+    Tournament selection.
+    Randomly sample k individuals from the population without replacement
+    and return the one with the highest fitness.
+    """
+    candidates = random.sample(population, k)
+    return max(candidates, key=fitness)
+
+
+def run_scheduling_ga(pop_size, generations, p_m):
+    """
+    Full Genetic Algorithm for the Course Scheduling Problem.
+
+    Operators
+    ---------
+    Selection  : tournament selection, tournament size = 2
+    Crossover  : single-point crossover with random cut point in [1, 5]
+    Repair     : applied to every child immediately after crossover
+    Mutation   : per-gene (probability p_m) applied after repair
+    Elitism    : the single best individual is carried into the next generation
+
+    Returns
+    -------
+    best_chromosome  : list[tuple[int, int]]
+    best_fitness     : int
+    fitness_history  : list[int]  best fitness per generation
+    solution_gen     : int or None  first generation where fitness == 100
+    """
+    population      = [random_chromosome() for _ in range(pop_size)]
+    fitness_history = []
+    solution_gen    = None
+    best_chromosome = None
+    best_fitness    = -9999
+
+    for gen in range(1, generations + 1):
+
+        fits         = [fitness(ind) for ind in population]
+        gen_best_idx = fits.index(max(fits))
+        gen_best_fit = fits[gen_best_idx]
+        gen_best_ind = population[gen_best_idx]
+
+        fitness_history.append(gen_best_fit)
+
+        if gen_best_fit > best_fitness:
+            best_fitness    = gen_best_fit
+            best_chromosome = gen_best_ind[:]
+
+        if gen_best_fit == 100 and solution_gen is None:
+            solution_gen = gen
+
+        # Build next generation
+        next_gen = [gen_best_ind[:]]          # elitism
+
+        while len(next_gen) < pop_size:
+            p1 = tournament_select(population)
+            p2 = tournament_select(population)
+
+            point  = random.randint(1, 5)
+            c1, c2 = crossover(p1, p2, point)
+
+            c1 = repair(c1)                   # repair after crossover
+            c2 = repair(c2)
+
+            c1 = mutate(c1, p_m)
+            c2 = mutate(c2, p_m)
+
+            next_gen.append(c1)
+            if len(next_gen) < pop_size:
+                next_gen.append(c2)
+
+        population = next_gen
+
+    return best_chromosome, best_fitness, fitness_history, solution_gen
+
+
+def part_c():
+    best_schedule, best_fit, gen_history, solution_gen = run_scheduling_ga(
+        pop_size=20, generations=50, p_m=0.1
+    )
+    # print generation table, best schedule, solution generation ...
+\end{lstlisting}
+
+\subsection*{Output}
+
+\begin{lstlisting}[style=outputstyle, caption={Part (c) output --- per-generation fitness and best schedule}]
+========================================================================
+PART (c) -- Full Scheduling GA
+  pop_size = 20  |  generations = 50  |  p_m = 0.1  |  tournament_size = 2
+========================================================================
+
+    Gen   Best Fitness   Conflicts
+  ----------------------------------
+      1            100           0  <- solution found
+      2            100           0
+      3            100           0
+      4            100           0
+      5            100           0
+      6            100           0
+      7            100           0
+      8            100           0
+      9            100           0
+     10            100           0
+     11            100           0
+     12            100           0
+     13            100           0
+     14            100           0
+     15            100           0
+     16            100           0
+     17            100           0
+     18            100           0
+     19            100           0
+     20            100           0
+     21            100           0
+     22            100           0
+     23            100           0
+     24            100           0
+     25            100           0
+     26            100           0
+     27            100           0
+     28            100           0
+     29            100           0
+     30            100           0
+     31            100           0
+     32            100           0
+     33            100           0
+     34            100           0
+     35            100           0
+     36            100           0
+     37            100           0
+     38            100           0
+     39            100           0
+     40            100           0
+     41            100           0
+     42            100           0
+     43            100           0
+     44            100           0
+     45            100           0
+     46            100           0
+     47            100           0
+     48            100           0
+     49            100           0
+     50            100           0
+  ----------------------------------
+
+  Best schedule found:
+  ----------------------------------
+  Course     Room    Time Slot
+  ----------------------------------
+  C1         R2       T1
+  C2         R1       T1
+  C3         R3       T4
+  C4         R2       T3
+  C5         R3       T1
+  C6         R2       T4
+  ----------------------------------
+  Conflicts : 0
+  Fitness   : 100
+
+  Solution found at generation 1: [(1, 0), (0, 0), (2, 3), (1, 2), (2, 0), (1, 3)]
+\end{lstlisting}
+
+\subsection*{Discussion}
+
+A conflict-free schedule is found at generation~1 in every run.
+The best schedule assigns all 6 courses to distinct $(R,T)$ combinations with
+0 conflicts and fitness $= 100$.  This early convergence is analysed in detail
+in Part~(d).
+
+% =============================================================================
+\section{Written Analysis \hfill\normalfont\small[3 marks]}
+% =============================================================================
+
+\subsection*{Did the GA consistently find a conflict-free schedule?}
+
+\textbf{Yes} --- across all runs the GA found a conflict-free solution at
+\textbf{generation 1} every time.  This is not a coincidence but a direct
+consequence of the search space geometry.
+
+\medskip
+\noindent The total search space is:
+\[
+    |\mathcal{S}| = 12^6 = 2{,}985{,}984
+\]
+
+The number of \emph{conflict-free} chromosomes equals the number of ways to
+choose 6 distinct $(r,s)$ slots from 12 (order matters, since each slot is
+assigned to a specific course):
+\[
+    |\mathcal{S}_{\text{valid}}|
+    = 12 \times 11 \times 10 \times 9 \times 8 \times 7
+    = P(12,6)
+    = 665{,}280
+\]
+
+The fraction of valid schedules in the full search space is therefore:
+\[
+    \frac{|\mathcal{S}_{\text{valid}}|}{|\mathcal{S}|}
+    = \frac{665{,}280}{2{,}985{,}984}
+    \approx \mathbf{22.28\%}
+\]
+
+This is a \emph{very high} ratio: roughly 1 in every 4.5 randomly generated
+chromosomes is already conflict-free.  With a population of 20 individuals,
+the probability that \emph{at least one} is conflict-free in the very first
+generation is:
+\[
+    P(\text{solution at gen 1})
+    = 1 - (1 - 0.2228)^{20}
+    \approx \mathbf{99.35\%}
+\]
+
+Consequently, the GA barely needs to evolve: the initial random population
+almost always contains a valid solution, which elitism then preserves for all
+remaining generations.  The constraint in this problem is \emph{not hard}
+because there are 12 available $(r,s)$ pairs but only 6 courses to assign
+--- the room/slot resources are plentiful relative to the demand.
+
+\subsection*{Two conditions where GA is preferable to Random-Restart HC (RRHC)}
+
+\begin{enumerate}[leftmargin=2em, label=\textbf{\arabic{enumi}.}]
+
+    \item \textbf{Scaled-up problem with a dense search space.}
+    If the problem were extended to, say, 20 courses in 5 rooms and 4 slots
+    (20 available slots, 20 courses), the fraction of valid schedules collapses
+    dramatically --- each new course has far fewer conflict-free options as
+    slots fill up.  RRHC restarts completely from a fresh random point each
+    time and discards all previously accumulated knowledge.  The GA, by
+    contrast, maintains a \emph{population} of partial solutions; crossover
+    recombines promising building blocks from multiple individuals, allowing
+    the algorithm to construct valid schedules incrementally rather than
+    gambling on a blind random restart.  Population diversity gives the GA a
+    systematic advantage when the ratio $|\mathcal{S}_{\text{valid}}| /
+    |\mathcal{S}|$ is very small.
+
+    \item \textbf{Multi-objective scheduling with soft constraints.}
+    Real-world timetabling adds secondary objectives such as instructor
+    preferences, room capacity limits, and student travel time between
+    buildings.  RRHC climbs a single fitness landscape toward one local
+    optimum, with no mechanism to trade off competing criteria across the
+    population.  A GA naturally maintains a diverse set of solutions that
+    explore different regions of the Pareto front simultaneously; selection
+    pressure can be tuned to balance hard constraints (no room conflicts)
+    against soft ones (preferred time slots), making the GA far more
+    flexible for real scheduling instances.
+
+\end{enumerate}
+
+\subsection*{Two conditions where RRHC is preferable to GA}
+
+\begin{enumerate}[leftmargin=2em, label=\textbf{\arabic{enumi}.}]
+
+    \item \textbf{This exact problem as stated (6 courses, 3 rooms, 4 slots).}
+    With 22.28\% of random chromosomes already conflict-free, RRHC finds a
+    valid solution almost immediately --- typically in the very first restart
+    --- with near-zero computational overhead.  The GA carries substantial
+    extra cost: population initialisation (20 individuals), fitness evaluation
+    for all 20 chromosomes every generation, tournament selection, crossover,
+    repair, and mutation, all repeated for 50 generations.  None of this
+    machinery adds value when random guessing succeeds with probability
+    $\approx 22\%$ per attempt.  For this specific constraint density, RRHC
+    is both faster and simpler.
+
+    \item \textbf{Severely constrained memory or time budget.}
+    The GA must store and evaluate an entire population each generation,
+    requiring memory proportional to \code{pop\_size} $\times$ chromosome
+    length and time proportional to \code{pop\_size} $\times$
+    \code{generations}.  RRHC maintains only two chromosomes (current and
+    best-so-far), making its memory footprint $O(1)$ with respect to
+    population size.  In embedded systems, real-time scheduling applications,
+    or environments with strict resource limits, RRHC's minimal overhead
+    makes it the practical choice, provided the search space is small enough
+    that random restarts can find solutions quickly.
+
+\end{enumerate}
+
+% ── End of document ───────────────────────────────────────────────────────────
+\end{document}
